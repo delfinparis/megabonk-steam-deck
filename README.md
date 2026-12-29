@@ -32,22 +32,21 @@ Do steps 1 to 5 in Desktop Mode. Commands go in Konsole.
 
 The installer adds a small plugin that lets the gamepad control the mod menu. BonkQoL itself only supports a mouse and the F1 key.
 
-**Status: new, and not yet tested on a real Deck.**
+**Status: new.** Opening the menu, clicking and changing tabs work on a real Deck. Moving from option to option hasn't been tried on one yet.
 
 | Button | Action |
 | --- | --- |
 | Click both sticks (L3 + R3), or a button set to F1 | Open or close the menu |
-| Left stick | Move the pointer |
-| D-pad | Move the pointer slowly, for small buttons |
-| A | Click (hold to drag sliders and windows) |
-| Right stick | Scroll |
-| LB / RB | Previous / next tab |
+| D-pad or left stick | Move from option to option |
+| A | Select. On a slider, hold A and push left or right |
+| Right stick | Scroll (lists also scroll by themselves as you move) |
+| L1 / R1 | Previous / next tab |
 | X | Fill the screen, or go back to normal size |
 | B | Close the menu |
 
 While the menu is open, the game ignores the controller. It doesn't pause, so pause first if you're mid-run.
 
-This needs a **Gamepad** controller layout in Steam, which is the default. A line of live controller readings shows at the top of the menu for troubleshooting; set `ShowStatus` to `false` to hide it. To change the pointer speed, edit `StickSpeed`. Both are in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`. To remove the plugin, delete `BepInEx/plugins/BonkQoLController`.
+This needs a **Gamepad** controller layout in Steam, which is the default. If the options can't be found, the stick and D-pad move a pointer instead, and a line of live readings shows at the top of the menu. Set `ShowReadings` to `true` to always show that line, or edit `StickSpeed` to change the pointer speed. Both are in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`. To remove the plugin, delete `BepInEx/plugins/BonkQoLController`.
 
 ### Trackpad instead
 

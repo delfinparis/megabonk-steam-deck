@@ -11,12 +11,14 @@ using HarmonyLib;
 namespace BonkQoLController;
 
 /// <summary>Adds gamepad control to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.4.0")]
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.5.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
     static ManualLogSource _log;
     static PadLogic _logic;
+    static Menu _menu;
+    static Harmony _harmony;
     static readonly Stopwatch Clock = Stopwatch.StartNew();
     static double _last;
     static bool _failed, _running;
@@ -26,12 +28,12 @@ public class Plugin : BasePlugin
     {
         _log = Log;
         float speed = Config.Bind("General", "StickSpeed", 800f, "Pointer speed at full stick, in pixels per second.").Value;
-        ShowStatus = Config.Bind("General", "ShowStatus", true, "Show live controller readings at the top of the menu.").Value;
+        ShowStatus = Config.Bind("General", "ShowReadings", false, "Show live controller readings at the top of the menu.").Value;
         try
         {
-            var menu = new Menu();
+            Menu menu = _menu = new Menu();
             _logic = new PadLogic(menu, Math.Clamp(speed, 100f, 5000f));
-            var harmony = new Harmony("com.delfinparis.bonkqol.controller");
+            Harmony harmony = _harmony = new Harmony("com.delfinparis.bonkqol.controller");
             // Follow the game's own per-frame input update. BonkQoL's hotkey check would also do, but it is
             // small enough for .NET to inline, and then the hook silently never runs.
             MethodInfo frame = Type.GetType("MyInputManager, Assembly-CSharp")?.GetMethod("Update", Type.EmptyTypes);
@@ -59,7 +61,7 @@ public class Plugin : BasePlugin
         if (_failed) return;
         try
         {
-            if (!_running) { _running = true; _log.LogInfo("Controller: running."); }
+            if (!_running) { _running = true; _log.LogInfo("Controller: running."); Nav.Install(_harmony, _menu); }
             double now = Clock.Elapsed.TotalSeconds;
             float dt = (float)(now - _last);
             _last = now;
@@ -69,6 +71,7 @@ public class Plugin : BasePlugin
             PadState pad = PadLogic.Merge(windows, game);
             Status.Update(windows, game);
             _logic.Tick(pad, dt);
+            Nav.Frame(_menu.MenuOpen, _menu.HoldingA);
             if (_logic.BlockGame && !was) _log.LogInfo("Controller: menu opened. " + Native.Describe() + GamePad.Describe());
         }
         catch (Exception e)
@@ -90,7 +93,8 @@ sealed class Menu : IMenuOutput
 
     public readonly MethodInfo PerFrame, DrawWindow, DrawAll;
     readonly FieldInfo _instance, _isOpen, _selected, _tabs;
-    readonly MethodInfo _toggle;
+    readonly MethodInfo _toggle, _poppedOut;
+    readonly PropertyInfo _tabId;
 
     public Menu()
     {
@@ -101,6 +105,8 @@ sealed class Menu : IMenuOutput
         _selected = Need(host.GetField("_selectedTab", Any), "_selectedTab");
         _toggle = Need(host.GetMethod("Toggle", Any), "Toggle");
         DrawWindow = Need(host.GetMethod("DrawAnyWindow", Any), "DrawAnyWindow");
+        _poppedOut = host.GetMethod("IsPoppedOut", Any);
+        _tabId = core.GetType("BonkQoL.Core.Api.IModMenuTab")?.GetProperty("TabId");
         DrawAll = host.GetMethod("OnGUI", Any);
         _tabs = Need(core.GetType(Ui + "ModMenuRegistry", true).GetField("Tabs", Any), "Tabs");
         PerFrame = Need(core.GetType(Ui + "MenuHotkeyWatcher", true).GetMethod("Update", Any), "Update");
@@ -133,6 +139,45 @@ sealed class Menu : IMenuOutput
         try { if (MainWindow is object w) box = BoxOf(w); }
         catch (Exception e) { NoSize(e); }
         Native.CenterPointer(box);
+        Nav.StartAtTab(SelectedTab);
+    }
+
+    int SelectedTab => Host is object host ? (int)_selected.GetValue(host) : 0;
+    public bool HoldingA => _held;
+    public bool CanNavigate => Nav.Ready;
+    public void Navigate(int dx, int dy) => Nav.Move(dx, dy);
+
+    /// <summary>Puts the pointer at a place in Unity's screen coordinates.</summary>
+    public void PointAt(float x, float y) => Native.PointAt(x / (int)_screenW.GetValue(null), y / (int)_screenH.GetValue(null));
+
+    public int MainId => MainWindow is object w ? (int)_id.GetValue(w) : -1;
+
+    (float X, float Y, float W, float H) Place(object window)
+    {
+        object r = _rect.GetValue(window);
+        float Get(PropertyInfo p) => (float)p.GetValue(r);
+        return (Get(_rx), Get(_ry), Get(_rw), Get(_rh));
+    }
+
+    public bool WindowRect(int id, out float x, out float y, out float w, out float h)
+    {
+        x = y = w = h = 0;
+        if (MainWindow == null) return false;
+        foreach (object window in (IEnumerable)_order.GetValue(Host))
+            if ((int)_id.GetValue(window) == id) { (x, y, w, h) = Place(window); return true; }
+        return false;
+    }
+
+    /// <summary>True if another window is in front at this place. BonkQoL keeps the front window last.</summary>
+    public bool Covered(int id, float x, float y)
+    {
+        bool above = false;
+        foreach (object window in (IEnumerable)_order.GetValue(Host))
+        {
+            if (above) { var p = Place(window); if (x >= p.X && x <= p.X + p.W && y >= p.Y && y <= p.Y + p.H) return true; }
+            else above = (int)_id.GetValue(window) == id;
+        }
+        return false;
     }
 
     public void ChangeTab(int step)
@@ -140,12 +185,21 @@ sealed class Menu : IMenuOutput
         object host = Host;
         int count = ((ICollection)_tabs.GetValue(null)).Count;
         if (host == null || count == 0) return;
-        _selected.SetValue(host, ((int)_selected.GetValue(host) + step + count) % count);
+        int tab = (int)_selected.GetValue(host);
+        for (int i = 0; i < count; i++) // skip tabs that are popped out; BonkQoL won't select those
+        {
+            tab = (tab + step + count) % count;
+            if (_poppedOut == null || _tabId == null) break;
+            object t = ((IList)_tabs.GetValue(null))[tab];
+            if (!(bool)_poppedOut.Invoke(host, new[] { _tabId.GetValue(t) })) break;
+        }
+        _selected.SetValue(host, tab);
+        Nav.StartAtTab(tab);
     }
 
     // Size of the menu's windows. Optional: without it, the X button stops working and the pointer can leave the menu.
-    FieldInfo _window, _order, _rect, _height, _minimized;
-    PropertyInfo _screenW, _screenH;
+    FieldInfo _window, _order, _id, _rect, _height, _minimized;
+    PropertyInfo _screenW, _screenH, _rx, _ry, _rw, _rh;
     bool _sizeFailed;
 
     void NoSize(Exception e) { _sizeFailed = true; Plugin.Warn("the menu's size can't be read or changed: " + e.Message); }
@@ -159,9 +213,12 @@ sealed class Menu : IMenuOutput
             if (_window == null)
             {
                 FieldInfo window = Need(host.GetType().GetField("_mainWindow", Any), "_mainWindow");
-                _order = host.GetType().GetField("_windowOrder", Any);
+                _order = Need(host.GetType().GetField("_windowOrder", Any), "_windowOrder");
                 Type t = window.FieldType;
+                _id = Need(t.GetField("WindowId", Any), "WindowId");
                 _rect = Need(t.GetField("Rect", Any), "Rect");
+                (_rx, _ry) = (_rect.FieldType.GetProperty("x"), _rect.FieldType.GetProperty("y"));
+                (_rw, _rh) = (_rect.FieldType.GetProperty("width"), _rect.FieldType.GetProperty("height"));
                 _height = Need(t.GetField("ExpandedHeight", Any), "ExpandedHeight");
                 _minimized = Need(t.GetField("Minimized", Any), "Minimized");
                 Type screen = Type.GetType("UnityEngine.Screen, UnityEngine.CoreModule", true);
@@ -176,10 +233,9 @@ sealed class Menu : IMenuOutput
     /// <summary>A window's place as fractions of the screen.</summary>
     Box BoxOf(object window)
     {
-        object r = _rect.GetValue(window);
-        float Get(string name) => (float)_rect.FieldType.GetProperty(name).GetValue(r);
-        float sw = (int)_screenW.GetValue(null), sh = (int)_screenH.GetValue(null), x = Get("x"), y = Get("y");
-        return new Box { L = x / sw, T = y / sh, R = (x + Get("width")) / sw, B = (y + Get("height")) / sh };
+        var (x, y, w, h) = Place(window);
+        float sw = (int)_screenW.GetValue(null), sh = (int)_screenH.GetValue(null);
+        return new Box { L = x / sw, T = y / sh, R = (x + w) / sw, B = (y + h) / sh };
     }
 
     /// <summary>The area covering the menu and any popped-out tabs.</summary>
@@ -222,16 +278,22 @@ sealed class Menu : IMenuOutput
             _rect.SetValue(window, Activator.CreateInstance(_rect.FieldType, x, x, w, h));
         }
         catch (Exception e) { NoSize(e); }
-        CenterPointer();
+        if (Nav.Focused) Nav.Again(); else CenterPointer();
     }
 
     bool _held;
 
     /// <summary>Keeps the pointer on the menu, except while A is held: dragging an edge outward has to leave it.</summary>
-    public void MovePointer(int dx, int dy) => Native.MovePointer(dx, dy, _held ? null : AllWindows());
+    public void MovePointer(int dx, int dy)
+    {
+        // With an option chosen this only happens while A is held. Sliding off a button would lose the click.
+        if (Nav.Focused && !Nav.OnSlider) return;
+        Native.MovePointer(dx, dy, _held ? null : AllWindows());
+    }
     public void LeftButton(bool down)
     {
         _held = down;
+        if (!down) Nav.Again();
         if (down) Status.Clicks++;
         Native.Mouse(down ? 0x0002u : 0x0004u, 0);
     }
@@ -360,7 +422,7 @@ static class Status
     static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
 
     public static string Line(float x, float y) =>
-        $"v1.4 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
+        $"v1.5 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
 }
 
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>
@@ -419,7 +481,7 @@ static class PointerDrawing
         catch (Exception e) { _failed = true; Plugin.Warn("drawn pointer stopped: " + e.Message); }
     }
 
-    static void AfterWindow() => Draw(Plugin.ShowStatus);
+    static void AfterWindow() => Draw(Plugin.ShowStatus || !Nav.Ready);
     static void AfterAll() { if (Plugin.BlockGame) Draw(false); }
 
     static void Draw(bool status)
@@ -438,12 +500,30 @@ static class PointerDrawing
                 _color.SetValue(null, _white);
                 _label.Invoke(null, new[] { _rect.Invoke(new object[] { 4f, 2f, 504f, 26f }), Status.Line(x, y), _labelStyle.GetValue(_skin.GetValue(null)) });
             }
+            if (Nav.Focused) { _color.SetValue(null, old); return; } // the chosen option is outlined instead
             Box(_black, tex, x, y, 9); // outline, then a yellow square centred on the exact click point
             Box(_yellow, tex, x, y, 7);
             Box(_black, tex, x, y, 1);
             _color.SetValue(null, old);
         }
         catch (Exception e) { _failed = true; Plugin.Warn("drawn pointer stopped: " + e.Message); }
+    }
+
+    /// <summary>A yellow frame around the chosen option. Call right after it is drawn.</summary>
+    public static void Outline(float x, float y, float w, float h)
+    {
+        if (_failed || _texture == null) return;
+        object old = _color.GetValue(null), tex = _texture.GetValue(null);
+        void Frame(object color, float inset, float t)
+        {
+            _color.SetValue(null, color);
+            void Bar(float bx, float by, float bw, float bh) => _draw.Invoke(null, new[] { _rect.Invoke(new object[] { bx, by, bw, bh }), tex });
+            float l = x + inset, top = y + inset, fw = w - 2 * inset, fh = h - 2 * inset;
+            Bar(l, top, fw, t); Bar(l, top + fh - t, fw, t); Bar(l, top, t, fh); Bar(l + fw - t, top, t, fh);
+        }
+        Frame(_black, -2, 5);
+        Frame(_yellow, -1, 3);
+        _color.SetValue(null, old);
     }
 
     static float Get(MemberInfo m, object v) => (float)(m is FieldInfo f ? f.GetValue(v) : ((PropertyInfo)m).GetValue(v));
@@ -554,6 +634,11 @@ static class Native
         };
         if (a.L < a.R && a.T < a.B) area = a;
         return true;
+    }
+
+    public static void PointAt(float x, float y)
+    {
+        if (GameArea(out Rect a)) SetCursorPos(a.L + (int)(x * (a.R - a.L + 1)), a.T + (int)(y * (a.B - a.T + 1)));
     }
 
     public static void CenterPointer(Box? box)

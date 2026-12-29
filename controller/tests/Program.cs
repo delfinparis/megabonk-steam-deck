@@ -62,6 +62,48 @@ const float Dt = 1 / 60f;
 { var (f, l) = New(true);
   for (int i = 0; i < 60; i++) l.Tick(P(Btn.Right | Btn.Up), Dt);
   Check("D-pad moves slowly", f.X is > 190 and < 230 && f.Y is < -190 and > -230); }
+{ var (f, l) = New(true); f.CanNavigate = true;
+  for (int i = 0; i < 10; i++) l.Tick(P(0, 0.2f, -1), Dt); l.Tick(P(), Dt); l.Tick(P(Btn.Right), Dt); l.Tick(P(), Dt); l.Tick(P(0, 0, 0.5f), Dt);
+  Check("one push is one step, for the stick and the D-pad", f.Log == "go0,1 go1,0 " && f.X == 0 && f.Y == 0);
+  f.Log = ""; for (int i = 0; i < 60; i++) l.Tick(P(Btn.Down), Dt);
+  int n = f.Log.Split("go0,1").Length - 1; Check($"holding repeats ({n} steps in 1s)", n is >= 6 and <= 7); }
+{ var (f, l) = New(true); f.CanNavigate = true;
+  l.Tick(P(Btn.A), Dt); for (int i = 0; i < 30; i++) l.Tick(P(Btn.A, 1), Dt); l.Tick(P(), Dt);
+  Check("holding A drags instead of stepping", f.Log == "down up " && f.X > 100); }
+
+// A menu like the real one: tabs, a wide and a narrow button, a scrolling list showing 3 of 6 rows, a footer.
+var menu = new System.Collections.Generic.List<Item>();
+void Add(string _, float x, float y, float w, int scroll = -1, bool visible = true) =>
+    menu.Add(new Item { Window = 1, Scroll = scroll, X = x, Y = scroll < 0 ? y : y - 200, W = w, H = 24, SX = x, SY = y, Slider = -1, Visible = visible, ViewHeight = 100 });
+Add("X", 460, 4, 24);                                                      // 0
+for (int i = 0; i < 4; i++) Add("tab", 10 + i * 110, 60, 100);             // 1-4
+Add("hide", 10, 100, 280); Add("reset", 300, 100, 180);                    // 5, 6
+for (int r = 0; r < 6; r++) { Add("on", 15, 200 + r * 32, 50, 0, r < 3); Add("customize", 380, 200 + r * 32, 90, 0, r < 3); } // 7-18
+Add("footer", 230, 310, 48);                                               // 19
+string Walk(int from, params (int, int)[] steps)
+{
+    float col = float.NaN, scroll = 0; string s = ""; var now = new System.Collections.Generic.List<Item>(menu);
+    foreach (var (x, y) in steps)
+    {
+        int n = NavMap.Next(now, from, x, y, ref col); s += n + " ";
+        if (n < 0) continue;
+        from = n;
+        if (now[n].Scroll < 0) continue;
+        scroll = NavMap.ScrollTo(now[n], scroll); // as the menu does
+        now = now.ConvertAll(i => { if (i.Scroll == 0) { i.SY = 200 + i.Y - scroll; i.Visible = i.SY >= 199 && i.SY + i.H <= 301; } return i; });
+    }
+    return s.Trim();
+}
+(int, int) U = (0, -1), D = (0, 1), L = (-1, 0), R = (1, 0);
+void Same(string name, string got, string want) => Check($"{name} [{got}]", got == want);
+Same("right goes along the tabs and stops", Walk(1, R, R, R, R), "2 3 4 -1");
+Same("down goes through every row to the footer, and no further", Walk(1, D, D, D, D, D, D, D, D, D), "5 7 9 11 13 15 17 19 -1");
+Same("down keeps its column", Walk(4, D, D, D), "6 8 10");
+Same("left and right move within a row", Walk(9, R, R, L), "10 -1 9");
+Same("up leaves the list at its top", Walk(8, U, U, U), "6 4 0");
+Same("up from the footer enters at a row that shows", Walk(19, U), "12");
+Check("scrolls just enough", NavMap.ScrollTo(menu[13], 0) == 26 && NavMap.ScrollTo(menu[9], 0) == 0 && NavMap.ScrollTo(menu[7], 50) == 0);
+{ var moved = menu.ConvertAll(i => { i.SY -= 40; return i; }); Check("finds an option again after scrolling", NavMap.Find(moved, menu[10]) == 10); }
 return failed == 0 ? 0 : 1;
 
 class Fake : IMenuOutput
@@ -73,6 +115,8 @@ class Fake : IMenuOutput
     public void ToggleFullSize() => Log += "size ";
     public void ChangeTab(int s) => Log += $"tab{s} ";
     public void MovePointer(int dx, int dy) { X += dx; Y += dy; }
+    public bool CanNavigate { get; set; }
+    public void Navigate(int x, int y) => Log += $"go{x},{y} ";
     public void LeftButton(bool d) => Log += d ? "down " : "up ";
     public void Scroll(int a) => S += a;
 }

@@ -23,6 +23,9 @@ public interface IMenuOutput
     void ChangeTab(int step);
     void ToggleFullSize();
     void MovePointer(int dx, int dy);
+    /// <summary>True when Navigate works. Otherwise the stick and D-pad move the pointer.</summary>
+    bool CanNavigate { get; }
+    void Navigate(int dx, int dy);
     void LeftButton(bool down);
     void Scroll(int amount);
 }
@@ -38,6 +41,8 @@ public sealed class PadLogic
     Btn _prev;
     bool _held, _wasOpen;
     float _fx, _fy, _fs; // sub-pixel remainders
+    int _dirX, _dirY;    // direction held, and when it repeats
+    float _repeatIn;
 
     /// <summary>Combines two readings of the same pad.</summary>
     public static PadState Merge(PadState a, PadState b)
@@ -80,23 +85,8 @@ public sealed class PadLogic
         if (Pressed(Btn.RB)) _out.ChangeTab(1);
         if (Pressed(Btn.X)) { Release(); _out.ToggleFullSize(); }
 
-        // The D-pad moves slowly and evenly, for small buttons.
-        float Dir(Btn plus, Btn minus) => ((s.Buttons & plus) != 0 ? 1 : 0) - ((s.Buttons & minus) != 0 ? 1 : 0);
-        _fx += Dir(Btn.Right, Btn.Left) * DPadPerSecond * dt;
-        _fy += Dir(Btn.Down, Btn.Up) * DPadPerSecond * dt;
-
-        // Move before clicking so a press lands where the pointer is now.
-        float len = MathF.Sqrt(s.LX * s.LX + s.LY * s.LY);
-        if (len > DeadZone)
-        {
-            float t = Math.Min(1f, (len - DeadZone) / (1f - DeadZone));
-            float v = t * t * _speed * dt / len; // squared: slow near centre, fast at the edge
-            _fx += s.LX * v;
-            _fy -= s.LY * v;
-        }
-        int dx = (int)_fx, dy = (int)_fy;
-        _fx -= dx; _fy -= dy;
-        if (dx != 0 || dy != 0) _out.MovePointer(dx, dy);
+        // Go from option to option. While A is held, move the pointer instead, to drag a slider.
+        if (_out.CanNavigate && !_held) Direction(s, dt); else Pointer(s, dt);
 
         bool a = (s.Buttons & Btn.A) != 0;
         if (Pressed(Btn.A)) { _held = true; _out.LeftButton(true); }
@@ -109,6 +99,49 @@ public sealed class PadLogic
             if (notches != 0) { _fs -= notches * 120f; _out.Scroll(notches * 120); }
         }
         else _fs = 0;
+    }
+
+    /// <summary>One step per push, then repeating while held.</summary>
+    void Direction(PadState s, float dt)
+    {
+        const float firstRepeat = 0.4f, repeat = 0.11f, push = 0.6f, letGo = 0.4f;
+        int x = 0, y = 0;
+        if ((s.Buttons & (Btn.Up | Btn.Down)) != 0) y = (s.Buttons & Btn.Down) != 0 ? 1 : -1;
+        else if ((s.Buttons & (Btn.Left | Btn.Right)) != 0) x = (s.Buttons & Btn.Right) != 0 ? 1 : -1;
+        else
+        {
+            // Easier to keep than to start, so a wobble isn't a second push.
+            float need = _dirX != 0 || _dirY != 0 ? letGo : push;
+            if (Math.Max(Math.Abs(s.LX), Math.Abs(s.LY)) >= need)
+            {
+                if (Math.Abs(s.LX) > Math.Abs(s.LY) + (_dirY != 0 ? 0.2f : _dirX != 0 ? -0.2f : 0)) x = Math.Sign(s.LX);
+                else y = -Math.Sign(s.LY);
+            }
+        }
+        if (x != _dirX || y != _dirY) { _dirX = x; _dirY = y; _repeatIn = firstRepeat; }
+        else if ((_repeatIn -= dt) > 0) return;
+        else _repeatIn = repeat;
+        if (x != 0 || y != 0) _out.Navigate(x, y);
+    }
+
+    void Pointer(PadState s, float dt)
+    {
+        // The D-pad moves slowly and evenly, for small buttons.
+        float Dir(Btn plus, Btn minus) => ((s.Buttons & plus) != 0 ? 1 : 0) - ((s.Buttons & minus) != 0 ? 1 : 0);
+        _fx += Dir(Btn.Right, Btn.Left) * DPadPerSecond * dt;
+        _fy += Dir(Btn.Down, Btn.Up) * DPadPerSecond * dt;
+
+        float len = MathF.Sqrt(s.LX * s.LX + s.LY * s.LY);
+        if (len > DeadZone)
+        {
+            float t = Math.Min(1f, (len - DeadZone) / (1f - DeadZone));
+            float v = t * t * _speed * dt / len; // squared: slow near centre, fast at the edge
+            _fx += s.LX * v;
+            _fy -= s.LY * v;
+        }
+        int dx = (int)_fx, dy = (int)_fy;
+        _fx -= dx; _fy -= dy;
+        if (dx != 0 || dy != 0) _out.MovePointer(dx, dy);
     }
 
     void Release()
