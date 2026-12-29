@@ -3,5 +3,5 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
-  <ItemGroup><Compile Include="../PadLogic.cs;../NavMap.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../PadLogic.cs;../NavMap.cs;../ShapeWatch.cs" /></ItemGroup>
 </Project>

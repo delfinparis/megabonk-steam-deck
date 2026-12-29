@@ -11,7 +11,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Plugin.cs;Nav.cs;NavMap.cs;PadLogic.cs" />
+    <Compile Include="Plugin.cs;Nav.cs;NavMap.cs;PadLogic.cs;ScreenShape.cs;ShapeWatch.cs" />
     <!-- BepInExCore: the BepInEx/core folder of an installed game or an unpacked BepInEx pack -->
     <Reference Include="BepInEx.Core;BepInEx.Unity.IL2CPP;0Harmony;Il2CppInterop.Runtime" Private="false" />
   </ItemGroup>

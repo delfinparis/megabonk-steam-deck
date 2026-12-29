@@ -104,6 +104,16 @@ Same("up leaves the list at its top", Walk(8, U, U, U), "6 4 0");
 Same("up from the footer enters at a row that shows", Walk(19, U), "12");
 Check("scrolls just enough", NavMap.ScrollTo(menu[13], 0) == 26 && NavMap.ScrollTo(menu[9], 0) == 0 && NavMap.ScrollTo(menu[7], 50) == 0);
 { var moved = menu.ConvertAll(i => { i.SY -= 40; return i; }); Check("finds an option again after scrolling", NavMap.Find(moved, menu[10]) == 10); }
+int Fixes(int w, int h, int takesAfter, double from = 0)
+{
+    var watch = new ShapeWatch(); int n = 0;
+    for (double t = 0; t < 120; t += 0.1) if (watch.Check(t, t < from ? 1280 : w, t < from ? 800 : h) && ++n >= takesAfter) (w, h) = (1280, 800);
+    return n;
+}
+Check("a 4:3 start is fixed once", Fixes(1024, 768, 1) == 1 && Fixes(1280, 960, 1) == 1);
+Check("a stubborn one is retried, then left alone", Fixes(1024, 768, 3) == 3 && Fixes(1024, 768, 99) == 4);
+Check("the Deck's shape and TV shapes are left alone", Fixes(1280, 800, 1) + Fixes(960, 600, 1) + Fixes(1920, 1080, 1) == 0);
+Check("choosing 4:3 yourself later is respected", Fixes(1024, 768, 1, 60) == 0);
 return failed == 0 ? 0 : 1;
 
 class Fake : IMenuOutput

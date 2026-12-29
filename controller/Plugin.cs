@@ -11,7 +11,7 @@ using HarmonyLib;
 namespace BonkQoLController;
 
 /// <summary>Adds gamepad control to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.5.0")]
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.6.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -29,6 +29,7 @@ public class Plugin : BasePlugin
         _log = Log;
         float speed = Config.Bind("General", "StickSpeed", 800f, "Pointer speed at full stick, in pixels per second.").Value;
         ShowStatus = Config.Bind("General", "ShowReadings", false, "Show live controller readings at the top of the menu.").Value;
+        if (Config.Bind("General", "FixScreenShape", true, "If the game starts in a 4:3 picture, set it to 1280 x 800.").Value) ScreenShape.Install();
         try
         {
             Menu menu = _menu = new Menu();
@@ -65,6 +66,7 @@ public class Plugin : BasePlugin
             double now = Clock.Elapsed.TotalSeconds;
             float dt = (float)(now - _last);
             _last = now;
+            ScreenShape.Frame(now);
             bool was = _logic.BlockGame;
             // Use both sources together: Windows can report a pad that is connected but never sends anything.
             PadState windows = Native.ReadPad(now), game = GamePad.Read();
@@ -422,7 +424,7 @@ static class Status
     static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
 
     public static string Line(float x, float y) =>
-        $"v1.5 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
+        $"v1.6 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
 }
 
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>

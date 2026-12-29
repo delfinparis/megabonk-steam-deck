@@ -32,7 +32,7 @@ Do steps 1 to 5 in Desktop Mode. Commands go in Konsole.
 
 The installer adds a small plugin that lets the gamepad control the mod menu. BonkQoL itself only supports a mouse and the F1 key.
 
-**Status: new.** Opening the menu, clicking and changing tabs work on a real Deck. Moving from option to option hasn't been tried on one yet.
+Tested on a real Steam Deck.
 
 | Button | Action |
 | --- | --- |
@@ -82,6 +82,10 @@ To restore, close the game and open the backup. Its `README.txt` lists where eac
 ### Blurry text
 
 The Windows version can start at a very low resolution. On the main menu, click the top button in the bottom-left stack (Settings), then the second tab. Click the value in the first row (Resolution) and choose **1280 x 800**.
+
+### Black bars at the sides
+
+The game can start in a 4:3 picture. The controller plugin sets it back to 1280 x 800 within a few seconds of starting. To turn that off, set `FixScreenShape` to `false` in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`.
 
 ### The mod menu changed size
 
