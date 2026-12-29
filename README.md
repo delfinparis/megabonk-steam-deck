@@ -2,35 +2,93 @@
 
 Installs the [BonkQoL](https://thunderstore.io/c/megabonk/p/NoHurry/BonkQoL/) mod (1.0.0) and its loader, BepInEx (6.0.794), for Megabonk on SteamOS. No Windows needed: the game runs through Proton.
 
-Status: installer tested on a mock Steam folder, not yet on a real Deck.
+Status: installed and working on a real Steam Deck (December 2026).
 
 ## Setup
 
-1. Steam > Megabonk > Properties > Compatibility > force **Proton 9.0**. Let the download finish.
-2. Launch once and check your unlocks are there. Proton keeps saves in a different place. If they're missing, stop; switching Proton off should bring back the old save.
-3. In Desktop Mode, open Konsole and run this from the folder holding the script:
+Do steps 1 to 6 in Desktop Mode. Commands go in Konsole. Paths assume the game is on internal storage.
+
+1. **Back up your save before switching to Proton.** Close the game, then run:
    ```
-   bash install-bonkqol.sh
+   cp -a ~/.config/unity3d ~/unity3d-backup
    ```
-4. Steam > Megabonk > Properties > General > Launch Options:
+   No message means it worked. The installer runs too late to protect you from a problem in steps 2 and 3.
+2. **Switch to the Windows version.** Steam > right-click Megabonk > Properties > Compatibility > force **Proton 9.0**. Proton Experimental should also work, but it updates often and could break mods. Let the download finish. The game folder should now contain `Megabonk.exe`, not `Megabonk.x86_64`.
+3. **Launch once and check your unlocks are there**, then quit. If they're missing, stop; switching Proton off should bring back the old save. If the text is a blur, see [Blurry text](#blurry-text).
+4. **Back up the Proton save.** The installer doesn't do this for you.
+   ```
+   mkdir -p ~/megabonk-proton-backup && cp -a --parents ~/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/AppData/LocalLow/*/Megabonk ~/megabonk-proton-backup/ && echo "Backed up"
+   ```
+5. **Install.** Open `install-bonkqol.sh` on GitHub, click **Download raw file**, then run:
+   ```
+   bash ~/Downloads/install-bonkqol.sh
+   ```
+   It should end with `Installed. Last step:`. If it prints nothing, see [The installer prints nothing](#the-installer-prints-nothing).
+6. **Set the launch option.** Steam > Megabonk > Properties > General > Launch Options:
    ```
    WINEDLLOVERRIDES="winhttp=n,b" %command%
    ```
-5. Launch. The first start can take a minute or more. "BonkQoL v1.0.0" should show in the bottom-right corner.
+7. **Launch.** The first start can take a few minutes, and a text console window may open. "BonkQoL v1.0.0" should show in the bottom-right corner.
 
 ## Controls
 
-The menu opens with F1. In the controller settings, set a back button to F1, and the right trackpad to mouse with its click as left click.
+The mod menu only responds to a mouse and the F1 key. It has no controller support, so the D-pad and A button can't move through it. Use Steam's controller layout to turn the trackpad into a mouse:
+
+1. In Gaming Mode, open Megabonk's page > controller icon > **Edit Layout**.
+2. **Back buttons:** set **R4** to the keyboard key **F1**. This opens and closes the menu.
+3. **Trackpads:** set the **right trackpad** to **As Mouse**, and its **click** to **Left Mouse Click**.
+4. Optional: set **R5** to **Left Mouse Click**. Holding a button while you move the pad makes sliders and window dragging easier.
+
+Then press R4, point with the right trackpad, and click it to select.
+
+## Leaderboards
+
+According to the mod's docs, custom starting loadouts, expanded banish and selling items block Steam score uploads for that run. The HUD options and pause tooltips don't.
 
 ## Turning mods off and on
 
 ```
-bash install-bonkqol.sh --off
-bash install-bonkqol.sh --on
+bash ~/Downloads/install-bonkqol.sh --off
+bash ~/Downloads/install-bonkqol.sh --on
 ```
+
+`--off` stops the mods loading but leaves their files in the game folder.
 
 ## Troubleshooting
 
-Check `BepInEx/LogOutput.log` in the game folder. If it doesn't exist, the loader never started: recheck steps 1 and 4.
+### Blurry text
 
-The script only accepts the exact mod and loader files it was tested with. To update versions, change the download URLs and the two SHA-256 values in the script.
+The Windows version can start at a very low resolution. On the main menu, click the top button in the bottom-left stack (Settings), then the second tab. Click the value in the first row (Resolution) and choose **1280 x 800**.
+
+### The installer prints nothing
+
+The downloaded file is probably empty. Check its size:
+
+```
+wc -c ~/Downloads/install-bonkqol.sh
+```
+
+If it says 0, delete the file. On GitHub, use **Copy raw file** instead, paste into a new file in Kate, and save it to Downloads as `install-bonkqol.sh`.
+
+### "This is the native Linux version"
+
+The game folder has no `Megabonk.exe`. Redo step 2 and wait for the download. If none starts, restart Steam.
+
+You'll also see this message if you pass the script a wrong folder.
+
+### The mod doesn't show up
+
+Check the log:
+
+```
+tail -n 30 ~/.local/share/Steam/steamapps/common/Megabonk/BepInEx/LogOutput.log
+```
+
+- **No `BepInEx` folder:** the installer didn't finish. Redo step 5.
+- **No log file:** the loader never started. Recheck steps 2 and 6.
+
+To open the game folder: Steam > right-click Megabonk > Manage > Browse local files.
+
+## Updating versions
+
+The script only accepts the exact mod and loader files it was tested with. To update, change the download URLs and the two SHA-256 values in the script.
