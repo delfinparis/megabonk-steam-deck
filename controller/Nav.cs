@@ -336,6 +336,7 @@ static class Unity
 
     public static void Init()
     {
+        if (_type != null) return;
         Type T(string name, string module) => Type.GetType($"UnityEngine.{name}, UnityEngine.{module}", true);
         Type rect = T("Rect", "CoreModule"), ev = T("Event", "IMGUIModule");
         (_x, _y, _w, _h) = (rect.GetProperty("x"), rect.GetProperty("y"), rect.GetProperty("width"), rect.GetProperty("height"));
@@ -376,7 +377,7 @@ static class Unity
         return Read(Get(Member(entry.GetType(), "rect"), entry));
     }
 
-    static MemberInfo Member(Type type, string name)
+    public static MemberInfo Member(Type type, string name)
     {
         for (Type t = type; t != null; t = t.BaseType)
         {
@@ -386,5 +387,6 @@ static class Unity
         throw new MissingMemberException(type.FullName, name);
     }
 
-    static object Get(MemberInfo m, object on) => m is FieldInfo f ? f.GetValue(on) : ((PropertyInfo)m).GetValue(on);
+    public static Type TypeOf(MemberInfo m) => m is FieldInfo f ? f.FieldType : ((PropertyInfo)m).PropertyType;
+    public static object Get(MemberInfo m, object on) => m is FieldInfo f ? f.GetValue(on) : ((PropertyInfo)m).GetValue(on);
 }

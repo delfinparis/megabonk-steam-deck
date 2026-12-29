@@ -1,13 +1,10 @@
 # Map Alert: plan and research
 
-Status: not built yet. Waiting on two things: approval of the presets below, and a check that the controller add-on works on a real Deck.
+Status: built in version 1.7.0 as the **Map** tab, with the four presets below and custom numbers. How to use it is in the [README](../README.md#map). Not yet tried on a real Deck.
 
-Agreed so far:
-
-- Ships with a suggested default, so players don't have to pick their own numbers.
-- Every number can be changed in custom settings.
-
-Proposed: a Map Alert tab in the BonkQoL menu, with presets, a reset button, and a message showing the counts and what fell short.
+- "Default" below is called **Suggested** in the menu.
+- Not built: the optional rarity switches (Legendary Shady Guy or microwave).
+- Counts come from the game's own shrine counter. Every new map's counts are written to `BepInEx/LogOutput.log`, which can be used to check the odds.
 
 The research behind the presets follows.
 

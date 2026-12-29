@@ -10,8 +10,8 @@ using HarmonyLib;
 
 namespace BonkQoLController;
 
-/// <summary>Adds gamepad control to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.6.0")]
+/// <summary>Adds gamepad control and a Map tab to the BonkQoL menu. BonkQoL itself is not modified.</summary>
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.7.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -43,6 +43,7 @@ public class Plugin : BasePlugin
             int blocked = GameInput.Install(harmony);
             GamePad.Install();
             PointerDrawing.Install(harmony, menu.DrawWindow, menu.DrawAll);
+            MapAlert.Install(Config, harmony, menu);
             Log.LogInfo($"Controller ready ({blocked} game input methods covered). Open the BonkQoL menu with F1 or both sticks (L3 + R3).");
         }
         catch (Exception e)
@@ -54,6 +55,7 @@ public class Plugin : BasePlugin
     internal static HarmonyMethod Hook(Type type, string name) => new(AccessTools.Method(type, name));
 
     internal static bool BlockGame => !_failed && _logic != null && _logic.BlockGame;
+    internal static void CloseMenu() { if (_menu.MenuOpen) _menu.ToggleMenu(); }
     internal static void Info(string message) => _log.LogInfo("Controller: " + message);
     internal static void Warn(string message) => _log.LogWarning("Controller: " + message);
 
@@ -67,6 +69,7 @@ public class Plugin : BasePlugin
             float dt = (float)(now - _last);
             _last = now;
             ScreenShape.Frame(now);
+            MapAlert.Frame(now, _menu);
             bool was = _logic.BlockGame;
             // Use both sources together: Windows can report a pad that is connected but never sends anything.
             PadState windows = Native.ReadPad(now), game = GamePad.Read();
@@ -132,6 +135,16 @@ sealed class Menu : IMenuOutput
     {
         object host = Host;
         if (host != null) _toggle.Invoke(host, null);
+    }
+
+    PropertyInfo _drawing;
+
+    /// <summary>Turns BonkQoL's drawing on or off without opening its menu, which draws nothing while closed.</summary>
+    public void SetDrawing(bool on)
+    {
+        if (Host is not object host) return;
+        _drawing ??= Need(host.GetType().GetProperty("enabled"), "enabled");
+        if ((bool)_drawing.GetValue(host) != on) _drawing.SetValue(host, on);
     }
 
     /// <summary>Starts the pointer in the middle of the menu. The middle of the screen can be outside it.</summary>
@@ -424,7 +437,7 @@ static class Status
     static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
 
     public static string Line(float x, float y) =>
-        $"v1.6 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
+        $"v1.7 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
 }
 
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>

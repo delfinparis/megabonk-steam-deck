@@ -114,6 +114,42 @@ Check("a 4:3 start is fixed once", Fixes(1024, 768, 1) == 1 && Fixes(1280, 960, 
 Check("a stubborn one is retried, then left alone", Fixes(1024, 768, 3) == 3 && Fixes(1024, 768, 99) == 4);
 Check("the Deck's shape and TV shapes are left alone", Fixes(1280, 800, 1) + Fixes(960, 600, 1) + Fixes(1920, 1080, 1) == 0);
 Check("choosing 4:3 yourself later is respected", Fixes(1024, 768, 1, 60) == 0);
+
+MapCounts Map(int moai, int shady, int micro, int curses = 0, int bald = 0) => new() { Moai = moai, Shady = shady, Microwaves = micro, Curses = curses, Bald = bald };
+string Need(bool grave, int preset, MapCounts c) => string.Join("; ", MapPresets.Rule(grave, preset).Missing(c));
+Check("Suggested takes 4 Moai, or 8 together, with 2 microwaves", Need(false, 1, Map(4, 0, 2)) == "" && Need(false, 1, Map(3, 5, 2)) == "" && Need(false, 1, Map(0, 8, 2)) == "");
+Same("Suggested says what is short", Need(false, 1, Map(3, 4, 1)), "4 Moai or 8 Moai + Shady; 2 microwaves");
+Check("Casual is 7 together", Need(false, 0, Map(3, 4, 0)) == "" && Need(false, 0, Map(3, 3, 2)) == "7 Moai + Shady");
+Check("Great is 8, 2 and 2", Need(false, 2, Map(4, 4, 2, 2)) == "" && Need(false, 2, Map(4, 3, 1, 1)) == "8 Moai + Shady; 2 microwaves; 2 Boss Curses");
+Check("Dream is 9, 2 and 3", Need(false, 3, Map(5, 4, 2, 3)) == "" && Need(false, 3, Map(4, 4, 2, 3)) == "9 Moai + Shady");
+Check("Graveyard is 6, 7, 9 and 10 Bald Heads", string.Join(",", Array.ConvertAll(new[] { 0, 1, 2, 3 }, p => MapPresets.Rule(true, p).Bald)) == "6,7,9,10" && Need(true, 1, Map(9, 9, 6, 9, 6)) == "7 Bald Heads" && Need(true, 1, Map(0, 0, 0, 0, 7)) == "");
+{ var both = MapPresets.Rule(false, 1); both.Either = false;
+  Same("without the either-or, both Moai rules count", string.Join("; ", both.Missing(Map(3, 5, 2))) + " | " + string.Join("; ", both.Missing(Map(4, 3, 2))), "4 Moai | 8 Moai + Shady");
+  var one = new MapRule { Moai = 4, Either = true }; Same("either-or with only one of them set still needs it", string.Join("; ", one.Missing(Map(3, 9, 0))), "4 Moai");
+  Check("no numbers set takes every map", new MapRule().Missing(Map(0, 0, 0)).Count == 0); }
+Same("rule in words", MapPresets.Rule(false, 1).Text() + " | " + MapPresets.Rule(true, 1).Text(), "4+ Moai (or 8+ Moai + Shady), 2+ microwaves | 7+ Bald Heads");
+{ // The stated odds, from the published spawn rules: 14 slots, 5 equal kinds, 1 or 2 microwaves
+  var rnd = new Random(1); const int n = 400000; var hits = new int[4];
+  for (int i = 0; i < n; i++) { var k = new int[5]; for (int s = 0; s < 14; s++) k[rnd.Next(5)]++; var c = Map(k[0], k[1], 1 + rnd.Next(2), k[2]);
+    for (int p = 0; p < 4; p++) if (MapPresets.Rule(false, p).Missing(c).Count == 0) hits[p]++; }
+  bool close = true; string got = ""; for (int p = 0; p < 4; p++) { double odds = (double)n / hits[p]; got += $"{odds:0.0} "; close &= Math.Abs(odds / MapPresets.OneIn(false, p) - 1) < 0.15; }
+  Check($"the shown odds match the spawn rules (1 in {got.Trim()})", close); }
+
+// Plays a timeline of (seconds, building, seed, stage one, map) and lists when a map is reported.
+string Watch(params (double For, bool Building, int Seed, bool One, MapCounts Has)[] steps)
+{
+    var w = new MapWatch(); double t = 0; string s = "";
+    foreach (var step in steps) for (double end = t + step.For; t < end; t += 1 / 60.0)
+        if (w.Ready(t, step.Building, step.Seed, step.One, () => step.Has, out MapCounts c)) s += c.Moai + " ";
+    return s.Trim();
+}
+var none = Map(0, 0, 0);
+Same("each new map is reported once", Watch((9, false, 0, false, none), (2, true, 5, true, none), (60, false, 5, true, Map(1, 1, 1)), (2, true, 6, true, none), (60, false, 6, true, Map(2, 1, 1))), "1 2");
+Same("the old map's counts aren't used for the new one", Watch((2, true, 5, true, none), (9, false, 5, true, Map(1, 1, 1)), (2, false, 6, true, Map(1, 1, 1)), (2, true, 6, true, Map(1, 1, 1)), (9, false, 6, true, Map(2, 1, 1))), "1 2");
+Same("counts still changing are waited for", Watch((2, true, 5, true, none), (.5, false, 5, true, Map(1, 0, 0)), (.5, false, 5, true, Map(3, 0, 0)), (9, false, 5, true, Map(4, 1, 1))), "4");
+Same("restarting the same map reports it again", Watch((2, true, 5, true, none), (9, false, 5, true, Map(1, 1, 1)), (1, true, 5, true, none), (9, false, 5, true, Map(1, 1, 1))), "1 1");
+Same("later stages and the main menu are ignored", Watch((2, true, 5, false, none), (90, false, 5, false, Map(1, 1, 1)), (5, false, 5, true, Map(1, 1, 1))), "");
+Same("a build too quick to see still counts", Watch((9, false, 0, false, none), (30, false, 5, true, Map(3, 1, 1))), "3");
 return failed == 0 ? 0 : 1;
 
 class Fake : IMenuOutput

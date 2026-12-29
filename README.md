@@ -1,8 +1,100 @@
 # BonkQoL on Steam Deck
 
-Installs the [BonkQoL](https://thunderstore.io/c/megabonk/p/NoHurry/BonkQoL/) mod (1.0.0) and its loader, BepInEx (6.0.794), for Megabonk on SteamOS. No Windows needed: the game runs through Proton.
+Mods for Megabonk on a Steam Deck, set up by one script. No Windows needed: the game runs through Proton.
 
-Status: the mod is installed and working on a real Steam Deck (December 2026).
+You get:
+
+- The [BonkQoL](https://thunderstore.io/c/megabonk/p/NoHurry/BonkQoL/) mod by NoHurry (1.0.0), with its loader, BepInEx (6.0.794).
+- **Controller support** for BonkQoL's menu, which otherwise needs a mouse.
+- A **Map tab** that tells you when a new map is worth keeping.
+- A picture-shape fix, automatic save backups, and a desktop icon for updates.
+
+Status: the mod, controller support and picture fix work on a real Steam Deck (December 2026). The Map tab is new and hasn't been tried on one yet.
+
+## What's in the menu
+
+Open the menu by clicking both sticks (L3 + R3), then switch tabs with L1 and R1. Tabs marked *blocks scores* stop Steam score uploads for that run while they're in use.
+
+| Tab | What it does |
+| --- | --- |
+| HUD | Hide, fade, resize or move parts of the screen |
+| Leaderboard | See whether this run's score will upload, or block uploads yourself |
+| Loadout | Choose what you start a run with (*blocks scores*) |
+| Banish | Keep items, weapons and tomes out of your runs (*blocks scores*) |
+| Sell | Sell weapons and tomes during a run (*blocks scores*) |
+| Inspect | More detail when you point at things in the pause menu |
+| Map | Get told when a new map is a good one |
+
+### HUD
+
+Hide the whole HUD, or set 39 parts one by one. Each part can be shown or hidden, and **Customize** changes its opacity. Most can also be resized and moved. **Reset** puts one part back, and **Reset Everything** puts them all back.
+
+- **Health and bars:** HP bar, floating HP bar, HP numbers, shield bar and numbers, overheal bar, XP bar, ability bar
+- **Counters:** gold, chest cost, kills, silver, level, FPS
+- **Timers and alerts:** run, stage and speedrun timers, swarm and boss alerts, final swarm panel, objective box, score popups
+- **Map and gear:** minimap, weapon and tome slots, passive items, boss and shrine markers, shrine info, enemy scaling info
+- **Effects:** damage numbers, enemy HP bars, pickup text, gold flash, low-HP red edge, color filter, time-freeze effect, crosshair, button tips and prompts
+
+### Leaderboard
+
+- Shows whether this run's score is safe to upload or blocked, and how many uploads were blocked.
+- **Manual Block Uploads:** block every run's score, whatever else is on.
+- **Log Blocked Uploads:** write each blocked upload to the log.
+
+### Loadout
+
+- Turn custom starting loadouts on or off. Your choices are kept while it's off.
+- Pick a different starting weapon and extra bonus weapons.
+- Pick starting tomes and their levels.
+- Pick starting items and how many of each. You can filter the list by rarity.
+
+### Banish
+
+- Turn it on or off. Your block list is kept while it's off.
+- Block any weapon, tome or item from showing up in runs, with filters for long lists.
+- **Unlimited In-Run Banishes:** keeps your banish count at 99.
+
+### Sell
+
+- Sell a weapon or tome you own mid-run to free its slot. You can't sell your last weapon.
+- **Gold Refund:** on or off, and how much gold per level (0 to 500).
+- **Banish on Sell:** also keeps what you sold from coming back that run.
+- **Confirm Click:** asks before selling.
+
+### Inspect
+
+Point at a weapon, tome or item in the pause menu to see more. Each of these can be turned off:
+
+- Live weapon stats and cooldowns
+- Total weapon upgrades so far
+- Tome bonuses and your current stat
+- Item rarity, count and description
+- Tooltips that appear faster
+
+### Map
+
+When stage 1 loads, a message shows what's on the map, whether it's a good one, and what's missing if it isn't. You decide whether to restart; the game itself isn't changed. Later stages aren't checked, because you can't reroll them.
+
+| Setting | Forest and Desert | Odds | Graveyard | Odds |
+| --- | --- | --- | --- | --- |
+| Casual | 7+ Moai and Shady Guys together | 1 in 3 | 6+ Bald Heads | 1 in 3 |
+| **Suggested** (default) | 2+ microwaves, and 4+ Moai or 8+ Moai and Shady Guys together | 1 in 6 | 7+ Bald Heads | 1 in 6 |
+| Great | 8+ together, 2+ microwaves, 2+ Boss Curses | 1 in 23 | 9+ Bald Heads | 1 in 30 |
+| Dream | 9+ together, 2+ microwaves, 3+ Boss Curses | 1 in 196 | 10+ Bald Heads | 1 in 85 |
+| Custom | Your own numbers | | Your own numbers | |
+
+- To make your own, press **-** or **+** next to a number. It starts from the setting you had and becomes Custom. "any" means it doesn't matter.
+- **Enough Moai, or enough Moai + Shady together, will do:** when on, a map needs only one of those two.
+- Forest and Desert share one setting. Graveyard has its own.
+- Turn off all messages, or only the ones for maps that miss.
+- **Reset to Suggested** goes back to the default. **Close and show an example** lets you see the message.
+
+The odds are worked out from published spawn rules, not measured in the game. The research is in [docs/map-alert.md](docs/map-alert.md).
+
+### The menu window
+
+- **Pop Out** turns a tab into its own window. **Dock** or **Dock All** puts it back.
+- The bar at the bottom changes the window's opacity and resets its size. X on the controller fills the screen.
 
 ## Setup
 
@@ -56,7 +148,7 @@ This needs a **Gamepad** controller layout in Steam, which is the default. If th
 
 ## Leaderboards
 
-According to the mod's docs, custom starting loadouts, expanded banish and selling items block Steam score uploads for that run. The HUD options and pause tooltips don't.
+According to the mod's docs, custom starting loadouts, expanded banish and selling items block Steam score uploads for that run. The HUD options and pause tooltips don't. The Map tab only reads the game, so it doesn't either. Some leaderboard sites that aren't Steam's, such as [Leaderboard.gg](https://megabonk.leaderboard.gg/), don't allow mods at all.
 
 ## Turning mods off and on
 
@@ -107,6 +199,10 @@ The game folder has no `Megabonk.exe`. Redo step 2 and wait for the download. If
 
 You'll also see this message if you pass the script a wrong folder.
 
+### No message when a map loads
+
+Open the **Map** tab. The first line says if the map can't be read, and **Close and show an example** tests the message. The log has a line for each map: run `grep "new map" ~/.local/share/Steam/steamapps/common/Megabonk/BepInEx/LogOutput.log`.
+
 ### The mod doesn't show up
 
 Check the log:
@@ -116,7 +212,7 @@ tail -n 30 ~/.local/share/Steam/steamapps/common/Megabonk/BepInEx/LogOutput.log
 ```
 
 - **No `BepInEx` folder:** the installer didn't finish. Redo step 4.
-- **Mod works but the controller doesn't:** run `grep -i controller` on that log. It should say `Controller ready` and `Controller: running`. If there's nothing, run the installer again and check it prints `Added controller support`.
+- **Mod works but the controller doesn't:** run `grep -i controller` on that log. It should say `Controller ready` and `Controller: running`. If there's nothing, run the installer again and check it prints `Added controller support and map alert`.
 - **No log file:** the loader never started. Recheck steps 2 and 5.
 
 To open the game folder: Steam > right-click Megabonk > Manage > Browse local files.
@@ -127,4 +223,4 @@ To update the mod on your Deck, download the latest `install-bonkqol.sh`, then d
 
 The script only accepts the exact mod and loader files it was tested with. To update, change the download URLs and the two SHA-256 values in the script.
 
-The gamepad plugin's source is in `controller/`. After changing it, run `controller/build.sh <path to BepInEx/core>` to test it, build it and embed it in the installer. It depends on BonkQoL 1.0.0's internals, so check it again when updating the mod.
+The source for the controller support and Map tab is in `controller/`. After changing it, run `controller/build.sh <path to BepInEx/core>` to test it, build it and embed it in the installer. It depends on BonkQoL 1.0.0's internals, so check it again when updating the mod.
