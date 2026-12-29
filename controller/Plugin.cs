@@ -11,7 +11,7 @@ using HarmonyLib;
 namespace BonkQoLController;
 
 /// <summary>Adds gamepad control to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.0.0")]
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.1.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -19,7 +19,7 @@ public class Plugin : BasePlugin
     static PadLogic _logic;
     static readonly Stopwatch Clock = Stopwatch.StartNew();
     static double _last;
-    static bool _failed;
+    static bool _failed, _running;
 
     public override void Load()
     {
@@ -29,10 +29,16 @@ public class Plugin : BasePlugin
         {
             var menu = new Menu();
             _logic = new PadLogic(menu, Math.Clamp(speed, 100f, 5000f));
-            // BonkQoL's own hotkey check runs every frame on the main thread, so follow it.
-            new Harmony("com.delfinparis.bonkqol.controller").Patch(menu.PerFrame,
-                postfix: new HarmonyMethod(typeof(Plugin), nameof(AfterFrame)));
-            Log.LogInfo("Ready. Click both sticks (L3 + R3) to open the BonkQoL menu.");
+            var harmony = new Harmony("com.delfinparis.bonkqol.controller");
+            // Follow the game's own per-frame input update. BonkQoL's hotkey check would also do, but it is
+            // small enough for .NET to inline, and then the hook silently never runs.
+            MethodInfo frame = Type.GetType("MyInputManager, Assembly-CSharp")?.GetMethod("Update", Type.EmptyTypes);
+            if (frame == null) Warn("MyInputManager.Update not found; using BonkQoL's hotkey check instead.");
+            harmony.Patch(frame ?? menu.PerFrame, postfix: Hook(typeof(Plugin), nameof(AfterFrame)));
+            int blocked = GameInput.Install(harmony);
+            GamePad.Install();
+            PointerDrawing.Install(harmony, menu.DrawWindow);
+            Log.LogInfo($"Controller ready ({blocked} game input methods covered). Open the BonkQoL menu with F1 or both sticks (L3 + R3).");
         }
         catch (Exception e)
         {
@@ -40,15 +46,25 @@ public class Plugin : BasePlugin
         }
     }
 
+    internal static HarmonyMethod Hook(Type type, string name) => new(AccessTools.Method(type, name));
+
+    internal static bool BlockGame => !_failed && _logic != null && _logic.BlockGame;
+    internal static void Warn(string message) => _log.LogWarning("Controller: " + message);
+
     static void AfterFrame()
     {
         if (_failed) return;
         try
         {
+            if (!_running) { _running = true; _log.LogInfo("Controller: running."); }
             double now = Clock.Elapsed.TotalSeconds;
             float dt = (float)(now - _last);
             _last = now;
-            _logic.Tick(Native.GameFocused() ? Native.ReadPad(now) : default, dt);
+            bool was = _logic.BlockGame;
+            PadState pad = Native.ReadPad(now);
+            if (!Native.HasPad) pad = GamePad.Read();
+            _logic.Tick(pad, dt);
+            if (_logic.BlockGame && !was) _log.LogInfo("Controller: menu opened. " + Native.Describe() + GamePad.Describe());
         }
         catch (Exception e)
         {
@@ -64,13 +80,9 @@ sealed class Menu : IMenuOutput
     const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     const string Ui = "BonkQoL.Core.UI.";
 
-    public readonly MethodInfo PerFrame;
+    public readonly MethodInfo PerFrame, DrawWindow;
     readonly FieldInfo _instance, _isOpen, _selected, _tabs;
     readonly MethodInfo _toggle;
-
-    // The game's own menus read the pad too. While ours is open, ask Unity's UI to ignore it.
-    object _eventSystem;
-    PropertyInfo _navigation;
 
     public Menu()
     {
@@ -80,6 +92,7 @@ sealed class Menu : IMenuOutput
         _isOpen = Need(host.GetField("_isOpen", Any), "_isOpen");
         _selected = Need(host.GetField("_selectedTab", Any), "_selectedTab");
         _toggle = Need(host.GetMethod("Toggle", Any), "Toggle");
+        DrawWindow = Need(host.GetMethod("DrawAnyWindow", Any), "DrawAnyWindow");
         _tabs = Need(core.GetType(Ui + "ModMenuRegistry", true).GetField("Tabs", Any), "Tabs");
         PerFrame = Need(core.GetType(Ui + "MenuHotkeyWatcher", true).GetMethod("Update", Any), "Update");
     }
@@ -94,23 +107,17 @@ sealed class Menu : IMenuOutput
         get
         {
             object host = Host;
-            bool open = host != null && (bool)_isOpen.GetValue(host);
-            if (!open) RestoreNavigation(); // also covers closing with F1 or the X button
-            return open;
+            return host != null && (bool)_isOpen.GetValue(host);
         }
     }
 
     public void ToggleMenu()
     {
         object host = Host;
-        if (host == null) return;
-        _toggle.Invoke(host, null);
-        if (MenuOpen)
-        {
-            Native.CenterPointer();
-            PauseNavigation();
-        }
+        if (host != null) _toggle.Invoke(host, null);
     }
+
+    public void CenterPointer() => Native.CenterPointer();
 
     public void ChangeTab(int step)
     {
@@ -123,29 +130,161 @@ sealed class Menu : IMenuOutput
     public void MovePointer(int dx, int dy) => Native.MovePointer(dx, dy);
     public void LeftButton(bool down) => Native.Mouse(down ? 0x0002u : 0x0004u, 0);
     public void Scroll(int amount) => Native.Mouse(0x0800, amount);
+}
 
-    void PauseNavigation()
+/// <summary>Hides input from the game while the mod menu is open. The game reads everything through Rewired.</summary>
+static class GameInput
+{
+    static readonly string[] Names =
+    {
+        "GetButton", "GetButtonDown", "GetButtonUp", "GetNegativeButton", "GetNegativeButtonDown",
+        "GetNegativeButtonUp", "GetAxis", "GetAxisRaw",
+    };
+
+    public static int Install(Harmony harmony)
+    {
+        int count = 0;
+        Type player = Type.GetType("Rewired.Player, Rewired_Core");
+        if (player == null) Plugin.Warn("Rewired.Player not found, so the game will still react to the controller.");
+        else
+            foreach (MethodInfo m in player.GetMethods(BindingFlags.Instance | BindingFlags.Public))
+            {
+                string hook = m.ReturnType == typeof(bool) ? nameof(NoButton) : m.ReturnType == typeof(float) ? nameof(NoAxis) : null;
+                if (hook != null && Array.IndexOf(Names, m.Name) >= 0) count += Patch(harmony, m, hook);
+            }
+
+        // The game's menu cursor and mouse clicks. Without this, clicks go through to the buttons behind.
+        const string module = "Rewired.Integration.UnityUI.RewiredStandaloneInputModule, ";
+        Type ui = Type.GetType(module + "Assembly-CSharp") ?? Type.GetType(module + "Assembly-CSharp-firstpass")
+            ?? Type.GetType(module + "Rewired_Core") ?? AccessTools.TypeByName(module.TrimEnd(',', ' '));
+        MethodInfo process = ui?.GetMethod("Process", Type.EmptyTypes);
+        if (process == null) Plugin.Warn("the game's menu input module was not found.");
+        else count += Patch(harmony, process, nameof(Allow));
+        return count;
+    }
+
+    static int Patch(Harmony harmony, MethodInfo target, string hook)
+    {
+        try { harmony.Patch(target, prefix: Plugin.Hook(typeof(GameInput), hook)); return 1; }
+        catch (Exception e) { Plugin.Warn($"could not cover {target.Name}: {e.Message}"); return 0; }
+    }
+
+    /// <summary>Set while this plugin itself asks the game for input.</summary>
+    public static bool Reading;
+
+    static bool Allow() => !Plugin.BlockGame;
+    static bool NoButton(ref bool __result) { if (Reading || !Plugin.BlockGame) return true; __result = false; return false; }
+    static bool NoAxis(ref float __result) { if (Reading || !Plugin.BlockGame) return true; __result = 0f; return false; }
+}
+
+/// <summary>Reads the pad through the game itself, for when Windows' own gamepad API doesn't report one.</summary>
+static class GamePad
+{
+    static readonly (int Key, Btn Button)[] Keys = // UnityEngine.KeyCode.JoystickButton0 is 330
+    {
+        (330, Btn.A), (331, Btn.B), (334, Btn.LB), (335, Btn.RB), (338, Btn.L3), (339, Btn.R3),
+    };
+    static MethodInfo _axis;
+    static Func<int, bool> _key;
+    static PropertyInfo _horizontal, _vertical;
+    static bool _ready;
+
+    public static void Install()
     {
         try
         {
-            Type t = Type.GetType("UnityEngine.EventSystems.EventSystem, UnityEngine.UI");
-            object es = t?.GetProperty("current")?.GetValue(null);
-            PropertyInfo nav = t?.GetProperty("sendNavigationEvents");
-            if (es == null || nav == null || !(bool)nav.GetValue(es)) return;
-            nav.SetValue(es, false);
-            _eventSystem = es;
-            _navigation = nav;
+            Type key = Type.GetType("UnityEngine.KeyCode, UnityEngine.CoreModule") ?? Type.GetType("UnityEngine.KeyCode, UnityEngine.InputLegacyModule");
+            MethodInfo getKey = Type.GetType("UnityEngine.Input, UnityEngine.InputLegacyModule", true).GetMethod("GetKey", new[] { key });
+            _key = (Func<int, bool>)Delegate.CreateDelegate(typeof(Func<int, bool>), getKey);
+            Type game = Type.GetType("MyInputManager, Assembly-CSharp", true);
+            _axis = game.GetMethod("GetAxis", new[] { typeof(string) });
+            _horizontal = game.GetProperty("UIHorizontal");
+            _vertical = game.GetProperty("UIVertical");
+            _ready = _axis != null && _horizontal != null && _vertical != null;
+            if (!_ready) Plugin.Warn("backup controller reading has buttons only.");
         }
-        catch (Exception) { /* optional: the menu still works without it */ }
+        catch (Exception e) { Plugin.Warn("no backup controller reading: " + e.Message); }
     }
 
-    void RestoreNavigation()
+    public static PadState Read()
     {
-        if (_eventSystem == null) return;
-        object es = _eventSystem;
-        _eventSystem = null;
-        try { _navigation.SetValue(es, true); }
-        catch (Exception) { /* that screen is gone, so there is nothing to restore */ }
+        var s = new PadState();
+        if (_key == null) return s;
+        foreach (var (key, button) in Keys) if (_key(key)) s.Buttons |= button;
+        if (!_ready) return s;
+        GameInput.Reading = true;
+        try
+        {
+            s.LX = (float)_axis.Invoke(null, new[] { _horizontal.GetValue(null) });
+            s.LY = (float)_axis.Invoke(null, new[] { _vertical.GetValue(null) });
+        }
+        catch (Exception e) { _ready = false; Plugin.Warn("backup stick reading stopped: " + e.Message); }
+        finally { GameInput.Reading = false; }
+        return s;
+    }
+
+    public static string Describe() => $" backup={(_key == null ? "off" : _ready ? "on" : "buttons only")}";
+}
+
+/// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>
+static class PointerDrawing
+{
+    const int Repaint = 7;
+    static PropertyInfo _event, _type, _mouse, _color;
+    static MemberInfo _x, _y;
+    static MethodInfo _draw;
+    static ConstructorInfo _rect;
+    static object _white, _black;
+    static PropertyInfo _texture;
+    static bool _failed;
+
+    public static void Install(Harmony harmony, MethodInfo drawWindow)
+    {
+        try
+        {
+            Type T(string name, string module) => Type.GetType($"UnityEngine.{name}, UnityEngine.{module}", true);
+            Type ev = T("Event", "IMGUIModule"), gui = T("GUI", "IMGUIModule"), rect = T("Rect", "CoreModule");
+            Type color = T("Color", "CoreModule"), v2 = T("Vector2", "CoreModule");
+            _event = ev.GetProperty("current");
+            _type = ev.GetProperty("type");
+            _mouse = ev.GetProperty("mousePosition");
+            _color = gui.GetProperty("color");
+            _x = v2.GetMember("x")[0];
+            _y = v2.GetMember("y")[0];
+            _draw = gui.GetMethod("DrawTexture", new[] { rect, T("Texture", "CoreModule") });
+            _rect = rect.GetConstructor(new[] { typeof(float), typeof(float), typeof(float), typeof(float) });
+            _texture = T("Texture2D", "CoreModule").GetProperty("whiteTexture");
+            _white = Activator.CreateInstance(color, 1f, 1f, 1f, 1f);
+            _black = Activator.CreateInstance(color, 0f, 0f, 0f, 1f);
+            if (_event == null || _type == null || _mouse == null || _color == null || _draw == null || _rect == null || _texture == null)
+                throw new MissingMemberException("Unity GUI member not found");
+            harmony.Patch(drawWindow, postfix: Plugin.Hook(typeof(PointerDrawing), nameof(AfterWindow)));
+        }
+        catch (Exception e) { Plugin.Warn("no drawn pointer: " + e.Message); }
+    }
+
+    static void AfterWindow()
+    {
+        if (_failed) return;
+        try
+        {
+            object ev = _event.GetValue(null);
+            if (ev == null || Convert.ToInt32(_type.GetValue(ev)) != Repaint) return;
+            object at = _mouse.GetValue(ev), old = _color.GetValue(null), tex = _texture.GetValue(null);
+            float x = Get(_x, at), y = Get(_y, at);
+            Box(_black, tex, x, y, 5); // outline, then a white square on the exact click point
+            Box(_white, tex, x, y, 3);
+            _color.SetValue(null, old);
+        }
+        catch (Exception e) { _failed = true; Plugin.Warn("drawn pointer stopped: " + e.Message); }
+    }
+
+    static float Get(MemberInfo m, object v) => (float)(m is FieldInfo f ? f.GetValue(v) : ((PropertyInfo)m).GetValue(v));
+
+    static void Box(object color, object tex, float x, float y, float r)
+    {
+        _color.SetValue(null, color);
+        _draw.Invoke(null, new[] { _rect.Invoke(new object[] { x - r, y - r, r * 2, r * 2 }), tex });
     }
 }
 
@@ -163,7 +302,7 @@ static class Native
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int L, T, R, B; }
 
     [DllImport("xinput1_4.dll")] static extern uint XInputGetState(uint index, out XState state);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Point point);
@@ -174,22 +313,41 @@ static class Native
     static readonly uint Pid = (uint)Environment.ProcessId;
     static readonly double[] RetryAt = new double[4];
 
-    public static bool GameFocused()
+    static IntPtr _window;
+    static int _pads;
+
+    /// <summary>Unity's own window. The mod loader's console belongs to the same process, so go by class name.</summary>
+    static IntPtr GameWindow()
     {
-        IntPtr w = GetForegroundWindow();
-        if (w == IntPtr.Zero) return false;
-        GetWindowThreadProcessId(w, out uint pid);
-        return pid == Pid;
+        if (_window != IntPtr.Zero && GetClientRect(_window, out _)) return _window;
+        IntPtr w = IntPtr.Zero;
+        while ((w = FindWindowExW(IntPtr.Zero, w, "UnityWndClass", null)) != IntPtr.Zero)
+        {
+            GetWindowThreadProcessId(w, out uint pid);
+            if (pid == Pid) break;
+        }
+        return _window = w;
+    }
+
+    public static bool HasPad => _pads > 0;
+
+    public static string Describe()
+    {
+        bool area = GameArea(out Rect a);
+        GetCursorPos(out Point p);
+        return $"pads={_pads} window={(area ? $"{a.L},{a.T}-{a.R},{a.B}" : "not found")} pointer={p.X},{p.Y}";
     }
 
     /// <summary>Merges every connected pad, so it doesn't matter which slot Steam uses.</summary>
     public static PadState ReadPad(double now)
     {
         var s = new PadState();
+        _pads = 0;
         for (uint i = 0; i < 4; i++)
         {
             if (now < RetryAt[i]) continue;
             if (XInputGetState(i, out XState x) != 0) { RetryAt[i] = now + 2; continue; } // empty slots are slow to poll
+            _pads++;
             s.Buttons |= (Btn)x.Buttons;
             s.LX = Larger(s.LX, x.LX);
             s.LY = Larger(s.LY, x.LY);
@@ -207,9 +365,9 @@ static class Native
     static bool GameArea(out Rect area)
     {
         area = default;
-        IntPtr w = GetForegroundWindow();
+        IntPtr w = GameWindow();
         var origin = new Point();
-        if (!GetClientRect(w, out Rect r) || !ClientToScreen(w, ref origin) || r.R <= 0 || r.B <= 0) return false;
+        if (w == IntPtr.Zero || !GetClientRect(w, out Rect r) || !ClientToScreen(w, ref origin) || r.R <= 0 || r.B <= 0) return false;
         area = new Rect { L = origin.X, T = origin.Y, R = origin.X + r.R - 1, B = origin.Y + r.B - 1 };
         return true;
     }

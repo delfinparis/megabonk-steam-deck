@@ -38,14 +38,14 @@ The installer adds a small plugin that lets the gamepad control the mod menu. Bo
 
 | Button | Action |
 | --- | --- |
-| Click both sticks (L3 + R3) | Open or close the menu |
+| Click both sticks (L3 + R3), or a button set to F1 | Open or close the menu |
 | Left stick | Move the pointer |
 | A | Click (hold to drag sliders and windows) |
 | Right stick | Scroll |
 | LB / RB | Previous / next tab |
 | B | Close the menu |
 
-Pause the game first. The game can still see the sticks and buttons while the menu is open, so your character may move if you're mid-run.
+While the menu is open, the game ignores the controller. It doesn't pause, so pause first if you're mid-run.
 
 This needs a **Gamepad** controller layout in Steam, which is the default. To change the pointer speed, edit `PointerSpeed` in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`. To remove the plugin, delete `BepInEx/plugins/BonkQoLController`.
 
@@ -99,6 +99,7 @@ tail -n 30 ~/.local/share/Steam/steamapps/common/Megabonk/BepInEx/LogOutput.log
 ```
 
 - **No `BepInEx` folder:** the installer didn't finish. Redo step 5.
+- **Mod works but the controller doesn't:** run `grep -i controller` on that log. It should say `Controller ready` and `Controller: running`. If there's nothing, run the installer again and check it prints `Added controller support`.
 - **No log file:** the loader never started. Recheck steps 2 and 6.
 
 To open the game folder: Steam > right-click Megabonk > Manage > Browse local files.

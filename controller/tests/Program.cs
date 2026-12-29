@@ -43,13 +43,25 @@ const float Dt = 1 / 60f;
 { var (f, l) = New(true);
   for (int i = 0; i < 60; i++) l.Tick(P(0, 0, 0, -1), Dt);
   Check($"right stick down scrolls down ({f.S})", f.S <= -1080 && f.S % 120 == 0); }
+{ var (f, l) = New(false);
+  f.MenuOpen = true; l.Tick(P(), Dt); l.Tick(P(), Dt);
+  Check("opening with F1 blocks the game and centres once", l.BlockGame && f.Centered == 1); }
+{ var (f, l) = New(false);
+  l.Tick(P(Btn.L3 | Btn.R3), Dt); l.Tick(P(), Dt);
+  Check("opening with the sticks does the same", l.BlockGame && f.Centered == 1); }
+{ var (f, l) = New(true);
+  l.Tick(P(), Dt); l.Tick(P(Btn.B), Dt); bool held = l.BlockGame; l.Tick(P(), Dt);
+  Check("the game never sees the B that closed the menu", held && !l.BlockGame); }
+{ var (f, l) = New(false);
+  l.Tick(P(Btn.A, 1), Dt); Check("the game gets its input while the menu is closed", !l.BlockGame); }
 return failed == 0 ? 0 : 1;
 
 class Fake : IMenuOutput
 {
-    public string Log = ""; public int X, Y, S;
+    public string Log = ""; public int X, Y, S, Centered;
     public bool MenuOpen { get; set; }
     public void ToggleMenu() { MenuOpen = !MenuOpen; Log += "toggle "; }
+    public void CenterPointer() => Centered++;
     public void ChangeTab(int s) => Log += $"tab{s} ";
     public void MovePointer(int dx, int dy) { X += dx; Y += dy; }
     public void LeftButton(bool d) => Log += d ? "down " : "up ";

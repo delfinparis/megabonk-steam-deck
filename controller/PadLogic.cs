@@ -19,6 +19,7 @@ public interface IMenuOutput
 {
     bool MenuOpen { get; }
     void ToggleMenu();
+    void CenterPointer();
     void ChangeTab(int step);
     void MovePointer(int dx, int dy);
     void LeftButton(bool down);
@@ -34,12 +35,26 @@ public sealed class PadLogic
     readonly IMenuOutput _out;
     readonly float _speed;
     Btn _prev;
-    bool _held;
+    bool _held, _wasOpen;
     float _fx, _fy, _fs; // sub-pixel remainders
+
+    /// <summary>True while the game must not see input: the menu is open, or the button that closed it is still down.</summary>
+    public bool BlockGame { get; private set; }
 
     public PadLogic(IMenuOutput output, float pixelsPerSecond) { _out = output; _speed = pixelsPerSecond; }
 
     public void Tick(PadState s, float dt)
+    {
+        // The menu can also be opened or closed by F1 or its X button, so follow its state, not our own presses.
+        if (_out.MenuOpen && !_wasOpen) { _wasOpen = true; _out.CenterPointer(); }
+        Step(s, dt);
+        bool open = _out.MenuOpen;
+        if (open && !_wasOpen) _out.CenterPointer();
+        _wasOpen = open;
+        BlockGame = open || (BlockGame && s.Buttons != 0);
+    }
+
+    void Step(PadState s, float dt)
     {
         dt = Math.Clamp(dt, 0f, 0.05f);
         Btn prev = _prev;
