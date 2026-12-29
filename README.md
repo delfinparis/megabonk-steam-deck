@@ -2,7 +2,7 @@
 
 Installs the [BonkQoL](https://thunderstore.io/c/megabonk/p/NoHurry/BonkQoL/) mod (1.0.0) and its loader, BepInEx (6.0.794), for Megabonk on SteamOS. No Windows needed: the game runs through Proton.
 
-Status: installed and working on a real Steam Deck (December 2026).
+Status: the mod is installed and working on a real Steam Deck (December 2026).
 
 ## Setup
 
@@ -32,14 +32,28 @@ Do steps 1 to 6 in Desktop Mode. Commands go in Konsole. Paths assume the game i
 
 ## Controls
 
-The mod menu only responds to a mouse and the F1 key. It has no controller support, so the D-pad and A button can't move through it. Use Steam's controller layout to turn the trackpad into a mouse:
+The installer adds a small plugin that lets the gamepad control the mod menu. BonkQoL itself only supports a mouse and the F1 key.
+
+**Status: new, and not yet tested on a real Deck.**
+
+| Button | Action |
+| --- | --- |
+| Click both sticks (L3 + R3) | Open or close the menu |
+| Left stick | Move the pointer |
+| A | Click (hold to drag sliders and windows) |
+| Right stick | Scroll |
+| LB / RB | Previous / next tab |
+| B | Close the menu |
+
+Pause the game first. The game can still see the sticks and buttons while the menu is open, so your character may move if you're mid-run.
+
+This needs a **Gamepad** controller layout in Steam, which is the default. To change the pointer speed, edit `PointerSpeed` in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`. To remove the plugin, delete `BepInEx/plugins/BonkQoLController`.
+
+### Trackpad instead
 
 1. In Gaming Mode, open Megabonk's page > controller icon > **Edit Layout**.
-2. **Back buttons:** set **R4** to the keyboard key **F1**. This opens and closes the menu.
+2. **Back buttons:** set **R4** to the keyboard key **F1**.
 3. **Trackpads:** set the **right trackpad** to **As Mouse**, and its **click** to **Left Mouse Click**.
-4. Optional: set **R5** to **Left Mouse Click**. Holding a button while you move the pad makes sliders and window dragging easier.
-
-Then press R4, point with the right trackpad, and click it to select.
 
 ## Leaderboards
 
@@ -92,3 +106,5 @@ To open the game folder: Steam > right-click Megabonk > Manage > Browse local fi
 ## Updating versions
 
 The script only accepts the exact mod and loader files it was tested with. To update, change the download URLs and the two SHA-256 values in the script.
+
+The gamepad plugin's source is in `controller/`. After changing it, run `controller/build.sh <path to BepInEx/core>` to test it, build it and embed it in the installer. It depends on BonkQoL 1.0.0's internals, so check it again when updating the mod.
