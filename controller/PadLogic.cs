@@ -5,7 +5,7 @@ namespace BonkQoLController;
 [Flags]
 public enum Btn : ushort
 {
-    None = 0, L3 = 0x40, R3 = 0x80, LB = 0x100, RB = 0x200, A = 0x1000, B = 0x2000, X = 0x4000,
+    None = 0, Up = 1, Down = 2, Left = 4, Right = 8, L3 = 0x40, R3 = 0x80, LB = 0x100, RB = 0x200, A = 0x1000, B = 0x2000, X = 0x4000,
 }
 
 public struct PadState
@@ -31,7 +31,7 @@ public interface IMenuOutput
 public sealed class PadLogic
 {
     public const Btn OpenCombo = Btn.L3 | Btn.R3;
-    const float DeadZone = 0.2f, ScrollPerSecond = 1200f;
+    const float DeadZone = 0.2f, DPadPerSecond = 220f, ScrollPerSecond = 1200f;
 
     readonly IMenuOutput _out;
     readonly float _speed;
@@ -80,6 +80,11 @@ public sealed class PadLogic
         if (Pressed(Btn.RB)) _out.ChangeTab(1);
         if (Pressed(Btn.X)) { Release(); _out.ToggleFullSize(); }
 
+        // The D-pad moves slowly and evenly, for small buttons.
+        float Dir(Btn plus, Btn minus) => ((s.Buttons & plus) != 0 ? 1 : 0) - ((s.Buttons & minus) != 0 ? 1 : 0);
+        _fx += Dir(Btn.Right, Btn.Left) * DPadPerSecond * dt;
+        _fy += Dir(Btn.Down, Btn.Up) * DPadPerSecond * dt;
+
         // Move before clicking so a press lands where the pointer is now.
         float len = MathF.Sqrt(s.LX * s.LX + s.LY * s.LY);
         if (len > DeadZone)
@@ -88,10 +93,10 @@ public sealed class PadLogic
             float v = t * t * _speed * dt / len; // squared: slow near centre, fast at the edge
             _fx += s.LX * v;
             _fy -= s.LY * v;
-            int dx = (int)_fx, dy = (int)_fy;
-            _fx -= dx; _fy -= dy;
-            if (dx != 0 || dy != 0) _out.MovePointer(dx, dy);
         }
+        int dx = (int)_fx, dy = (int)_fy;
+        _fx -= dx; _fy -= dy;
+        if (dx != 0 || dy != 0) _out.MovePointer(dx, dy);
 
         bool a = (s.Buttons & Btn.A) != 0;
         if (Pressed(Btn.A)) { _held = true; _out.LeftButton(true); }

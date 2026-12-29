@@ -59,6 +59,9 @@ const float Dt = 1 / 60f;
 { var (f, l) = New(true);
   for (int i = 0; i < 3; i++) l.Tick(P(Btn.X), Dt);
   Check("X changes the size once per press", f.Log == "size "); }
+{ var (f, l) = New(true);
+  for (int i = 0; i < 60; i++) l.Tick(P(Btn.Right | Btn.Up), Dt);
+  Check("D-pad moves slowly", f.X is > 190 and < 230 && f.Y is < -190 and > -230); }
 return failed == 0 ? 0 : 1;
 
 class Fake : IMenuOutput

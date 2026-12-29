@@ -11,7 +11,7 @@ using HarmonyLib;
 namespace BonkQoLController;
 
 /// <summary>Adds gamepad control to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.3.0")]
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.4.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -25,7 +25,7 @@ public class Plugin : BasePlugin
     public override void Load()
     {
         _log = Log;
-        float speed = Config.Bind("General", "PointerSpeed", 1100f, "Pointer speed at full stick, in pixels per second.").Value;
+        float speed = Config.Bind("General", "StickSpeed", 800f, "Pointer speed at full stick, in pixels per second.").Value;
         ShowStatus = Config.Bind("General", "ShowStatus", true, "Show live controller readings at the top of the menu.").Value;
         try
         {
@@ -39,7 +39,7 @@ public class Plugin : BasePlugin
             harmony.Patch(frame ?? menu.PerFrame, postfix: Hook(typeof(Plugin), nameof(AfterFrame)));
             int blocked = GameInput.Install(harmony);
             GamePad.Install();
-            PointerDrawing.Install(harmony, menu.DrawWindow);
+            PointerDrawing.Install(harmony, menu.DrawWindow, menu.DrawAll);
             Log.LogInfo($"Controller ready ({blocked} game input methods covered). Open the BonkQoL menu with F1 or both sticks (L3 + R3).");
         }
         catch (Exception e)
@@ -79,13 +79,16 @@ public class Plugin : BasePlugin
     }
 }
 
+/// <summary>An area as fractions of the game's screen, 0 to 1.</summary>
+struct Box { public float L, T, R, B; }
+
 /// <summary>Drives BonkQoL's menu by reflection, because its state is private.</summary>
 sealed class Menu : IMenuOutput
 {
     const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     const string Ui = "BonkQoL.Core.UI.";
 
-    public readonly MethodInfo PerFrame, DrawWindow;
+    public readonly MethodInfo PerFrame, DrawWindow, DrawAll;
     readonly FieldInfo _instance, _isOpen, _selected, _tabs;
     readonly MethodInfo _toggle;
 
@@ -98,6 +101,7 @@ sealed class Menu : IMenuOutput
         _selected = Need(host.GetField("_selectedTab", Any), "_selectedTab");
         _toggle = Need(host.GetMethod("Toggle", Any), "Toggle");
         DrawWindow = Need(host.GetMethod("DrawAnyWindow", Any), "DrawAnyWindow");
+        DrawAll = host.GetMethod("OnGUI", Any);
         _tabs = Need(core.GetType(Ui + "ModMenuRegistry", true).GetField("Tabs", Any), "Tabs");
         PerFrame = Need(core.GetType(Ui + "MenuHotkeyWatcher", true).GetMethod("Update", Any), "Update");
     }
@@ -122,7 +126,14 @@ sealed class Menu : IMenuOutput
         if (host != null) _toggle.Invoke(host, null);
     }
 
-    public void CenterPointer() => Native.CenterPointer();
+    /// <summary>Starts the pointer in the middle of the menu. The middle of the screen can be outside it.</summary>
+    public void CenterPointer()
+    {
+        Box? box = null;
+        try { if (MainWindow is object w) box = BoxOf(w); }
+        catch (Exception e) { NoSize(e); }
+        Native.CenterPointer(box);
+    }
 
     public void ChangeTab(int step)
     {
@@ -132,28 +143,71 @@ sealed class Menu : IMenuOutput
         _selected.SetValue(host, ((int)_selected.GetValue(host) + step + count) % count);
     }
 
-    // Size of the menu's window. Optional: without it, only the X button stops working.
-    FieldInfo _window, _rect, _height, _minimized;
+    // Size of the menu's windows. Optional: without it, the X button stops working and the pointer can leave the menu.
+    FieldInfo _window, _order, _rect, _height, _minimized;
     PropertyInfo _screenW, _screenH;
     bool _sizeFailed;
+
+    void NoSize(Exception e) { _sizeFailed = true; Plugin.Warn("the menu's size can't be read or changed: " + e.Message); }
+
+    object MainWindow
+    {
+        get
+        {
+            object host = Host;
+            if (host == null || _sizeFailed) return null;
+            if (_window == null)
+            {
+                FieldInfo window = Need(host.GetType().GetField("_mainWindow", Any), "_mainWindow");
+                _order = host.GetType().GetField("_windowOrder", Any);
+                Type t = window.FieldType;
+                _rect = Need(t.GetField("Rect", Any), "Rect");
+                _height = Need(t.GetField("ExpandedHeight", Any), "ExpandedHeight");
+                _minimized = Need(t.GetField("Minimized", Any), "Minimized");
+                Type screen = Type.GetType("UnityEngine.Screen, UnityEngine.CoreModule", true);
+                _screenW = Need(screen.GetProperty("width"), "Screen.width");
+                _screenH = Need(screen.GetProperty("height"), "Screen.height");
+                _window = window;
+            }
+            return _window.GetValue(host);
+        }
+    }
+
+    /// <summary>A window's place as fractions of the screen.</summary>
+    Box BoxOf(object window)
+    {
+        object r = _rect.GetValue(window);
+        float Get(string name) => (float)_rect.FieldType.GetProperty(name).GetValue(r);
+        float sw = (int)_screenW.GetValue(null), sh = (int)_screenH.GetValue(null), x = Get("x"), y = Get("y");
+        return new Box { L = x / sw, T = y / sh, R = (x + Get("width")) / sw, B = (y + Get("height")) / sh };
+    }
+
+    /// <summary>The area covering the menu and any popped-out tabs.</summary>
+    Box? AllWindows()
+    {
+        try
+        {
+            object main = MainWindow;
+            if (main == null) return null;
+            Box all = BoxOf(main);
+            if (_order?.GetValue(Host) is IEnumerable windows)
+                foreach (object w in windows)
+                {
+                    Box b = BoxOf(w);
+                    all = new Box { L = Math.Min(all.L, b.L), T = Math.Min(all.T, b.T), R = Math.Max(all.R, b.R), B = Math.Max(all.B, b.B) };
+                }
+            return all;
+        }
+        catch (Exception e) { NoSize(e); return null; }
+    }
 
     /// <summary>Fills the screen, or goes back to BonkQoL's normal size. BonkQoL saves the result itself.</summary>
     public void ToggleFullSize()
     {
-        object host = Host;
-        if (host == null || _sizeFailed) return;
         try
         {
-            _window ??= Need(host.GetType().GetField("_mainWindow", Any), "_mainWindow");
-            object window = _window.GetValue(host);
+            object window = MainWindow;
             if (window == null) return;
-            Type t = window.GetType();
-            _rect ??= Need(t.GetField("Rect", Any), "Rect");
-            _height ??= Need(t.GetField("ExpandedHeight", Any), "ExpandedHeight");
-            _minimized ??= Need(t.GetField("Minimized", Any), "Minimized");
-            Type screen = Type.GetType("UnityEngine.Screen, UnityEngine.CoreModule", true);
-            _screenW ??= Need(screen.GetProperty("width"), "Screen.width");
-            _screenH ??= Need(screen.GetProperty("height"), "Screen.height");
 
             const float edge = 8f, normalX = 36f, normalWidth = 580f, normalHeight = 680f;
             float fullWidth = (int)_screenW.GetValue(null) - 2 * edge, fullHeight = (int)_screenH.GetValue(null) - 2 * edge;
@@ -167,12 +221,17 @@ sealed class Menu : IMenuOutput
             _height.SetValue(window, h);
             _rect.SetValue(window, Activator.CreateInstance(_rect.FieldType, x, x, w, h));
         }
-        catch (Exception e) { _sizeFailed = true; Plugin.Warn("the X button can't resize the menu: " + e.Message); }
+        catch (Exception e) { NoSize(e); }
+        CenterPointer();
     }
 
-    public void MovePointer(int dx, int dy) => Native.MovePointer(dx, dy);
+    bool _held;
+
+    /// <summary>Keeps the pointer on the menu, except while A is held: dragging an edge outward has to leave it.</summary>
+    public void MovePointer(int dx, int dy) => Native.MovePointer(dx, dy, _held ? null : AllWindows());
     public void LeftButton(bool down)
     {
+        _held = down;
         if (down) Status.Clicks++;
         Native.Mouse(down ? 0x0002u : 0x0004u, 0);
     }
@@ -287,7 +346,7 @@ static class Status
 {
     static PadState _windows, _game;
     static bool _loggedWindows, _loggedGame;
-    public static int Clicks;
+    public static int Clicks, Seen; // sent by us, received by the menu
 
     public static void Update(PadState windows, PadState game)
     {
@@ -301,23 +360,23 @@ static class Status
     static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
 
     public static string Line(float x, float y) =>
-        $"v1.3 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}";
+        $"v1.4 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
 }
 
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>
 static class PointerDrawing
 {
-    const int Repaint = 7;
+    const int MouseDown = 0, Repaint = 7;
     static PropertyInfo _event, _type, _mouse, _color;
     static MemberInfo _x, _y;
     static MethodInfo _draw;
     static ConstructorInfo _rect;
-    static object _white, _black;
+    static object _white, _black, _yellow;
     static PropertyInfo _texture, _skin, _labelStyle;
     static MethodInfo _label;
     static bool _failed;
 
-    public static void Install(Harmony harmony, MethodInfo drawWindow)
+    public static void Install(Harmony harmony, MethodInfo drawWindow, MethodInfo drawAll)
     {
         try
         {
@@ -334,6 +393,7 @@ static class PointerDrawing
             _rect = rect.GetConstructor(new[] { typeof(float), typeof(float), typeof(float), typeof(float) });
             _texture = T("Texture2D", "CoreModule").GetProperty("whiteTexture");
             _white = Activator.CreateInstance(color, 1f, 1f, 1f, 1f);
+            _yellow = Activator.CreateInstance(color, 1f, 0.9f, 0f, 1f);
             _black = Activator.CreateInstance(color, 0f, 0f, 0f, 1f);
             Type style = T("GUIStyle", "IMGUIModule");
             _label = gui.GetMethod("Label", new[] { rect, typeof(string), style });
@@ -342,11 +402,27 @@ static class PointerDrawing
             if (_event == null || _type == null || _mouse == null || _color == null || _draw == null || _rect == null || _texture == null)
                 throw new MissingMemberException("Unity GUI member not found");
             harmony.Patch(drawWindow, postfix: Plugin.Hook(typeof(PointerDrawing), nameof(AfterWindow)));
+            // Inside a window, drawing stops at its edge. This covers the rest of the screen.
+            if (drawAll != null) harmony.Patch(drawAll, prefix: Plugin.Hook(typeof(PointerDrawing), nameof(BeforeAll)), postfix: Plugin.Hook(typeof(PointerDrawing), nameof(AfterAll)));
         }
         catch (Exception e) { Plugin.Warn("no drawn pointer: " + e.Message); }
     }
 
-    static void AfterWindow()
+    static void BeforeAll()
+    {
+        if (_failed) return;
+        try
+        {
+            object ev = _event.GetValue(null);
+            if (ev != null && Convert.ToInt32(_type.GetValue(ev)) == MouseDown) Status.Seen++;
+        }
+        catch (Exception e) { _failed = true; Plugin.Warn("drawn pointer stopped: " + e.Message); }
+    }
+
+    static void AfterWindow() => Draw(Plugin.ShowStatus);
+    static void AfterAll() { if (Plugin.BlockGame) Draw(false); }
+
+    static void Draw(bool status)
     {
         if (_failed) return;
         try
@@ -355,15 +431,16 @@ static class PointerDrawing
             if (ev == null || Convert.ToInt32(_type.GetValue(ev)) != Repaint) return;
             object at = _mouse.GetValue(ev), old = _color.GetValue(null), tex = _texture.GetValue(null);
             float x = Get(_x, at), y = Get(_y, at);
-            if (Plugin.ShowStatus && _label != null && _skin != null && _labelStyle != null)
+            if (status && _label != null && _skin != null && _labelStyle != null)
             {
                 _color.SetValue(null, _black);
                 _draw.Invoke(null, new[] { _rect.Invoke(new object[] { 0f, 0f, 510f, 28f }), tex });
                 _color.SetValue(null, _white);
                 _label.Invoke(null, new[] { _rect.Invoke(new object[] { 4f, 2f, 504f, 26f }), Status.Line(x, y), _labelStyle.GetValue(_skin.GetValue(null)) });
             }
-            Box(_black, tex, x, y, 5); // outline, then a white square on the exact click point
-            Box(_white, tex, x, y, 3);
+            Box(_black, tex, x, y, 9); // outline, then a yellow square centred on the exact click point
+            Box(_yellow, tex, x, y, 7);
+            Box(_black, tex, x, y, 1);
             _color.SetValue(null, old);
         }
         catch (Exception e) { _failed = true; Plugin.Warn("drawn pointer stopped: " + e.Message); }
@@ -463,14 +540,30 @@ static class Native
         return true;
     }
 
-    public static void CenterPointer()
+    /// <summary>The part of the game's window that the box covers, a little inside its edges.</summary>
+    static bool PointerArea(Box? box, out Rect area)
     {
-        if (GameArea(out Rect a)) SetCursorPos((a.L + a.R) / 2, (a.T + a.B) / 2);
+        if (!GameArea(out area)) return false;
+        if (box is not Box b) return true;
+        const int inset = 6;
+        int w = area.R - area.L, h = area.B - area.T;
+        var a = new Rect
+        {
+            L = area.L + Math.Clamp((int)(b.L * w) + inset, 0, w), R = area.L + Math.Clamp((int)(b.R * w) - inset, 0, w),
+            T = area.T + Math.Clamp((int)(b.T * h) + inset, 0, h), B = area.T + Math.Clamp((int)(b.B * h) - inset, 0, h),
+        };
+        if (a.L < a.R && a.T < a.B) area = a;
+        return true;
     }
 
-    public static void MovePointer(int dx, int dy)
+    public static void CenterPointer(Box? box)
     {
-        if (!GetCursorPos(out Point p) || !GameArea(out Rect a)) return;
+        if (PointerArea(box, out Rect a)) SetCursorPos((a.L + a.R) / 2, (a.T + a.B) / 2);
+    }
+
+    public static void MovePointer(int dx, int dy, Box? box)
+    {
+        if (!GetCursorPos(out Point p) || !PointerArea(box, out Rect a)) return;
         SetCursorPos(Math.Clamp(p.X + dx, a.L, a.R), Math.Clamp(p.Y + dy, a.T, a.B));
     }
 

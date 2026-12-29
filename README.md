@@ -38,6 +38,7 @@ The installer adds a small plugin that lets the gamepad control the mod menu. Bo
 | --- | --- |
 | Click both sticks (L3 + R3), or a button set to F1 | Open or close the menu |
 | Left stick | Move the pointer |
+| D-pad | Move the pointer slowly, for small buttons |
 | A | Click (hold to drag sliders and windows) |
 | Right stick | Scroll |
 | LB / RB | Previous / next tab |
@@ -46,7 +47,7 @@ The installer adds a small plugin that lets the gamepad control the mod menu. Bo
 
 While the menu is open, the game ignores the controller. It doesn't pause, so pause first if you're mid-run.
 
-This needs a **Gamepad** controller layout in Steam, which is the default. A line of live controller readings shows at the top of the menu for troubleshooting; set `ShowStatus` to `false` to hide it. To change the pointer speed, edit `PointerSpeed`. Both are in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`. To remove the plugin, delete `BepInEx/plugins/BonkQoLController`.
+This needs a **Gamepad** controller layout in Steam, which is the default. A line of live controller readings shows at the top of the menu for troubleshooting; set `ShowStatus` to `false` to hide it. To change the pointer speed, edit `StickSpeed`. Both are in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`. To remove the plugin, delete `BepInEx/plugins/BonkQoLController`.
 
 ### Trackpad instead
 
