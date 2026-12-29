@@ -38,6 +38,16 @@ public sealed class PadLogic
     bool _held, _wasOpen;
     float _fx, _fy, _fs; // sub-pixel remainders
 
+    /// <summary>Combines two readings of the same pad.</summary>
+    public static PadState Merge(PadState a, PadState b)
+    {
+        static float Larger(float x, float y) => Math.Abs(x) >= Math.Abs(y) ? x : y;
+        return new PadState
+        {
+            Buttons = a.Buttons | b.Buttons, LX = Larger(a.LX, b.LX), LY = Larger(a.LY, b.LY), RY = Larger(a.RY, b.RY),
+        };
+    }
+
     /// <summary>True while the game must not see input: the menu is open, or the button that closed it is still down.</summary>
     public bool BlockGame { get; private set; }
 

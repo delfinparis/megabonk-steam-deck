@@ -11,7 +11,7 @@ using HarmonyLib;
 namespace BonkQoLController;
 
 /// <summary>Adds gamepad control to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.1.0")]
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.2.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -20,11 +20,13 @@ public class Plugin : BasePlugin
     static readonly Stopwatch Clock = Stopwatch.StartNew();
     static double _last;
     static bool _failed, _running;
+    internal static bool ShowStatus;
 
     public override void Load()
     {
         _log = Log;
         float speed = Config.Bind("General", "PointerSpeed", 1100f, "Pointer speed at full stick, in pixels per second.").Value;
+        ShowStatus = Config.Bind("General", "ShowStatus", true, "Show live controller readings at the top of the menu.").Value;
         try
         {
             var menu = new Menu();
@@ -49,6 +51,7 @@ public class Plugin : BasePlugin
     internal static HarmonyMethod Hook(Type type, string name) => new(AccessTools.Method(type, name));
 
     internal static bool BlockGame => !_failed && _logic != null && _logic.BlockGame;
+    internal static void Info(string message) => _log.LogInfo("Controller: " + message);
     internal static void Warn(string message) => _log.LogWarning("Controller: " + message);
 
     static void AfterFrame()
@@ -61,8 +64,10 @@ public class Plugin : BasePlugin
             float dt = (float)(now - _last);
             _last = now;
             bool was = _logic.BlockGame;
-            PadState pad = Native.ReadPad(now);
-            if (!Native.HasPad) pad = GamePad.Read();
+            // Use both sources together: Windows can report a pad that is connected but never sends anything.
+            PadState windows = Native.ReadPad(now), game = GamePad.Read();
+            PadState pad = PadLogic.Merge(windows, game);
+            Status.Update(windows, game);
             _logic.Tick(pad, dt);
             if (_logic.BlockGame && !was) _log.LogInfo("Controller: menu opened. " + Native.Describe() + GamePad.Describe());
         }
@@ -128,7 +133,11 @@ sealed class Menu : IMenuOutput
     }
 
     public void MovePointer(int dx, int dy) => Native.MovePointer(dx, dy);
-    public void LeftButton(bool down) => Native.Mouse(down ? 0x0002u : 0x0004u, 0);
+    public void LeftButton(bool down)
+    {
+        if (down) Status.Clicks++;
+        Native.Mouse(down ? 0x0002u : 0x0004u, 0);
+    }
     public void Scroll(int amount) => Native.Mouse(0x0800, amount);
 }
 
@@ -184,7 +193,12 @@ static class GamePad
     {
         (330, Btn.A), (331, Btn.B), (334, Btn.LB), (335, Btn.RB), (338, Btn.L3), (339, Btn.R3),
     };
-    static MethodInfo _axis;
+    static readonly (string Name, Btn Button)[] Actions =
+    {
+        ("UISubmit", Btn.A), ("UICancel", Btn.B), ("UIShoulderLeft", Btn.LB), ("UIShoulderRight", Btn.RB),
+    };
+    static MethodInfo _axis, _button;
+    static PropertyInfo[] _actions = Array.Empty<PropertyInfo>();
     static Func<int, bool> _key;
     static PropertyInfo _horizontal, _vertical;
     static bool _ready;
@@ -200,6 +214,8 @@ static class GamePad
             _axis = game.GetMethod("GetAxis", new[] { typeof(string) });
             _horizontal = game.GetProperty("UIHorizontal");
             _vertical = game.GetProperty("UIVertical");
+            _button = game.GetMethod("GetButton", new[] { typeof(string) });
+            if (_button != null) _actions = Array.ConvertAll(Actions, a => game.GetProperty(a.Name));
             _ready = _axis != null && _horizontal != null && _vertical != null;
             if (!_ready) Plugin.Warn("backup controller reading has buttons only.");
         }
@@ -215,6 +231,8 @@ static class GamePad
         GameInput.Reading = true;
         try
         {
+            for (int i = 0; i < _actions.Length; i++)
+                if (_actions[i] != null && (bool)_button.Invoke(null, new[] { _actions[i].GetValue(null) })) s.Buttons |= Actions[i].Button;
             s.LX = (float)_axis.Invoke(null, new[] { _horizontal.GetValue(null) });
             s.LY = (float)_axis.Invoke(null, new[] { _vertical.GetValue(null) });
         }
@@ -226,6 +244,28 @@ static class GamePad
     public static string Describe() => $" backup={(_key == null ? "off" : _ready ? "on" : "buttons only")}";
 }
 
+/// <summary>One line of live readings, so a photo of the menu shows which part isn't working.</summary>
+static class Status
+{
+    static PadState _windows, _game;
+    static bool _loggedWindows, _loggedGame;
+    public static int Clicks;
+
+    public static void Update(PadState windows, PadState game)
+    {
+        _windows = windows;
+        _game = game;
+        if (!_loggedWindows && Active(windows)) { _loggedWindows = true; Plugin.Info("first input from Windows: " + Show(windows)); }
+        if (!_loggedGame && Active(game)) { _loggedGame = true; Plugin.Info("first input from the game: " + Show(game)); }
+    }
+
+    static bool Active(PadState s) => s.Buttons != 0 || Math.Abs(s.LX) > 0.5f || Math.Abs(s.LY) > 0.5f;
+    static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
+
+    public static string Line(float x, float y) =>
+        $"v1.2 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}";
+}
+
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>
 static class PointerDrawing
 {
@@ -235,7 +275,8 @@ static class PointerDrawing
     static MethodInfo _draw;
     static ConstructorInfo _rect;
     static object _white, _black;
-    static PropertyInfo _texture;
+    static PropertyInfo _texture, _skin, _labelStyle;
+    static MethodInfo _label;
     static bool _failed;
 
     public static void Install(Harmony harmony, MethodInfo drawWindow)
@@ -256,6 +297,10 @@ static class PointerDrawing
             _texture = T("Texture2D", "CoreModule").GetProperty("whiteTexture");
             _white = Activator.CreateInstance(color, 1f, 1f, 1f, 1f);
             _black = Activator.CreateInstance(color, 0f, 0f, 0f, 1f);
+            Type style = T("GUIStyle", "IMGUIModule");
+            _label = gui.GetMethod("Label", new[] { rect, typeof(string), style });
+            _skin = gui.GetProperty("skin");
+            _labelStyle = T("GUISkin", "IMGUIModule").GetProperty("label");
             if (_event == null || _type == null || _mouse == null || _color == null || _draw == null || _rect == null || _texture == null)
                 throw new MissingMemberException("Unity GUI member not found");
             harmony.Patch(drawWindow, postfix: Plugin.Hook(typeof(PointerDrawing), nameof(AfterWindow)));
@@ -272,6 +317,13 @@ static class PointerDrawing
             if (ev == null || Convert.ToInt32(_type.GetValue(ev)) != Repaint) return;
             object at = _mouse.GetValue(ev), old = _color.GetValue(null), tex = _texture.GetValue(null);
             float x = Get(_x, at), y = Get(_y, at);
+            if (Plugin.ShowStatus && _label != null && _skin != null && _labelStyle != null)
+            {
+                _color.SetValue(null, _black);
+                _draw.Invoke(null, new[] { _rect.Invoke(new object[] { 0f, 0f, 510f, 28f }), tex });
+                _color.SetValue(null, _white);
+                _label.Invoke(null, new[] { _rect.Invoke(new object[] { 4f, 2f, 504f, 26f }), Status.Line(x, y), _labelStyle.GetValue(_skin.GetValue(null)) });
+            }
             Box(_black, tex, x, y, 5); // outline, then a white square on the exact click point
             Box(_white, tex, x, y, 3);
             _color.SetValue(null, old);
@@ -329,7 +381,8 @@ static class Native
         return _window = w;
     }
 
-    public static bool HasPad => _pads > 0;
+    public static int Pads => _pads;
+    public static string Pointer => GetCursorPos(out Point p) ? $"{p.X},{p.Y}" : "?";
 
     public static string Describe()
     {

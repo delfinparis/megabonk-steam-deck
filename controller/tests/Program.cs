@@ -54,6 +54,8 @@ const float Dt = 1 / 60f;
   Check("the game never sees the B that closed the menu", held && !l.BlockGame); }
 { var (f, l) = New(false);
   l.Tick(P(Btn.A, 1), Dt); Check("the game gets its input while the menu is closed", !l.BlockGame); }
+{ var m = PadLogic.Merge(P(), P(Btn.A, -1, 0.5f)); var n = PadLogic.Merge(P(Btn.B, -1), P(Btn.A, 0.3f));
+  Check("a silent pad doesn't hide the working one", m.Buttons == Btn.A && m.LX == -1 && m.LY == 0.5f && n.LX == -1 && n.Buttons == (Btn.A | Btn.B)); }
 return failed == 0 ? 0 : 1;
 
 class Fake : IMenuOutput

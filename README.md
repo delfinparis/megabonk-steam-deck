@@ -45,7 +45,7 @@ The installer adds a small plugin that lets the gamepad control the mod menu. Bo
 
 While the menu is open, the game ignores the controller. It doesn't pause, so pause first if you're mid-run.
 
-This needs a **Gamepad** controller layout in Steam, which is the default. To change the pointer speed, edit `PointerSpeed` in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`. To remove the plugin, delete `BepInEx/plugins/BonkQoLController`.
+This needs a **Gamepad** controller layout in Steam, which is the default. A line of live controller readings shows at the top of the menu for troubleshooting; set `ShowStatus` to `false` to hide it. To change the pointer speed, edit `PointerSpeed`. Both are in `BepInEx/config/com.delfinparis.bonkqol.controller.cfg`. To remove the plugin, delete `BepInEx/plugins/BonkQoLController`.
 
 ### Trackpad instead
 
@@ -81,6 +81,10 @@ To restore, close the game and open the backup. Its `README.txt` lists where eac
 ### Blurry text
 
 The Windows version can start at a very low resolution. On the main menu, click the top button in the bottom-left stack (Settings), then the second tab. Click the value in the first row (Resolution) and choose **1280 x 800**.
+
+### The mod menu changed size
+
+BonkQoL shrinks its menu to fit the game window and saves the smaller size. Set the game's resolution to **1280 x 800** (see [Blurry text](#blurry-text)), then click **Reset** at the bottom of the mod menu.
 
 ### The installer prints nothing
 
