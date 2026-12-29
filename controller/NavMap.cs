@@ -23,6 +23,20 @@ public struct Item
 /// <summary>Decides which option is next in a direction.</summary>
 public static class NavMap
 {
+    /// <summary>Where to start in a window: its nth option, or its first if there are fewer, or a title button. -1 if it has none.</summary>
+    public static int Start(IReadOnlyList<Item> items, int window, int nth)
+    {
+        int seen = 0, first = -1, title = -1;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Window != window) continue;
+            if (items[i].TitleOrFooter) { if (title < 0) title = i; continue; }
+            if (first < 0) first = i;
+            if (seen++ == nth) return i;
+        }
+        return first >= 0 ? first : title;
+    }
+
     /// <summary>Finds an option again after the menu has been redrawn, or the nearest one if it's gone.</summary>
     public static int Find(IReadOnlyList<Item> items, Item old)
     {

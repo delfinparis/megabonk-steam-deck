@@ -11,7 +11,7 @@ using HarmonyLib;
 namespace BonkQoLController;
 
 /// <summary>Adds gamepad control and a Map tab to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.8.0")]
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.8.1")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -154,13 +154,14 @@ sealed class Menu : IMenuOutput
         try { if (MainWindow is object w) box = BoxOf(w); }
         catch (Exception e) { NoSize(e); }
         Native.CenterPointer(box);
-        Nav.StartAtTab(SelectedTab);
+        StartInFront();
     }
 
     int SelectedTab => Host is object host ? (int)_selected.GetValue(host) : 0;
     public bool HoldingA => _held;
     public bool CanNavigate => Nav.Ready;
     public void Navigate(int dx, int dy) => Nav.Move(dx, dy);
+    public bool Reveal() => Nav.Reveal();
 
     /// <summary>Puts the pointer at a place in Unity's screen coordinates.</summary>
     public void PointAt(float x, float y) => Native.PointAt(x / (int)_screenW.GetValue(null), y / (int)_screenH.GetValue(null));
@@ -195,21 +196,99 @@ sealed class Menu : IMenuOutput
         return false;
     }
 
+    /// <summary>Goes to the next tab. One that's popped out gets its window brought to the front.</summary>
     public void ChangeTab(int step)
     {
         object host = Host;
-        int count = ((ICollection)_tabs.GetValue(null)).Count;
+        var tabs = (IList)_tabs.GetValue(null);
+        int count = tabs.Count;
         if (host == null || count == 0) return;
         int tab = (int)_selected.GetValue(host);
-        for (int i = 0; i < count; i++) // skip tabs that are popped out; BonkQoL won't select those
+        if (FindPopouts())
+            try
+            {
+                for (int i = 0; i < count; i++) // the chosen option can be in a popped-out tab
+                    if (PopoutOf(tabs[i]) is object w && (int)_id.GetValue(w) == Nav.Window) tab = i;
+                tab = (tab + step + count) % count;
+                if (PopoutOf(tabs[tab]) is object window)
+                {
+                    _setMinimized.Invoke(window, new object[] { false });
+                    ToFront(window);
+                    Nav.StartInWindow((int)_id.GetValue(window));
+                    return;
+                }
+                _selected.SetValue(host, tab);
+                ToFront(MainWindow);
+                Nav.StartAtTab(tab);
+                return;
+            }
+            catch (Exception e) { NoPopouts(e); tab = (int)_selected.GetValue(host); }
+
+        for (int i = 0; i < count; i++) // can't reach popped-out tabs, and BonkQoL won't select them, so skip them
         {
             tab = (tab + step + count) % count;
             if (_poppedOut == null || _tabId == null) break;
-            object t = ((IList)_tabs.GetValue(null))[tab];
-            if (!(bool)_poppedOut.Invoke(host, new[] { _tabId.GetValue(t) })) break;
+            if (!(bool)_poppedOut.Invoke(host, new[] { _tabId.GetValue(tabs[tab]) })) break;
         }
         _selected.SetValue(host, tab);
         Nav.StartAtTab(tab);
+    }
+
+    // Popped-out tabs. Optional: without these, L1 and R1 skip them.
+    MethodInfo _findPopout, _setMinimized, _toFront;
+    FieldInfo _popoutWindow, _bringToFront;
+    bool _noPopouts;
+    int _windows;
+
+    void NoPopouts(Exception e) { _noPopouts = true; Plugin.Warn("popped-out tabs can't be reached with L1 and R1: " + (e.InnerException ?? e).Message); }
+
+    bool FindPopouts()
+    {
+        if (_noPopouts || MainWindow == null) return false;
+        if (_bringToFront != null) return true;
+        try
+        {
+            Type host = Host.GetType();
+            Need(_tabId, "TabId");
+            _findPopout = Need(host.GetMethod("FindPopout", Any), "FindPopout");
+            _popoutWindow = Need(_findPopout.ReturnType.GetField("Window", Any), "Window");
+            _setMinimized = Need(_popoutWindow.FieldType.GetMethod("SetMinimized", Any), "SetMinimized");
+            _toFront = Need(host.GetMethod("MoveToFront", Any), "MoveToFront");
+            _bringToFront = Need(host.GetField("_pendingBringToFrontId", Any), "_pendingBringToFrontId");
+            return true;
+        }
+        catch (Exception e) { NoPopouts(e); return false; }
+    }
+
+    object PopoutOf(object tab) => _findPopout.Invoke(Host, new[] { _tabId.GetValue(tab) }) is object entry ? _popoutWindow.GetValue(entry) : null;
+
+    void ToFront(object window)
+    {
+        _toFront.Invoke(Host, new[] { window });
+        _bringToFront.SetValue(Host, _id.GetValue(window)); // BonkQoL passes this on to Unity at its next redraw
+    }
+
+    /// <summary>Starts in the front window: the menu, or a popped-out tab.</summary>
+    void StartInFront()
+    {
+        int front = -1;
+        if (MainWindow != null && _order.GetValue(Host) is IList { Count: > 0 } order)
+        {
+            _windows = order.Count;
+            front = (int)_id.GetValue(order[^1]);
+        }
+        if (front < 0 || front == MainId) Nav.StartAtTab(SelectedTab); else Nav.StartInWindow(front);
+    }
+
+    /// <summary>When a tab is popped out or docked, goes along with it.</summary>
+    public void FollowWindows()
+    {
+        if (MainWindow == null || _order.GetValue(Host) is not IList order || order.Count == _windows) return;
+        bool docked = order.Count < _windows;
+        _windows = order.Count;
+        if (!docked) { StartInFront(); return; }
+        if (FindPopouts()) ToFront(MainWindow);
+        Nav.StartAtTab(SelectedTab);
     }
 
     // Size of the menu's windows. Optional: without it, the X button stops working and the pointer can leave the menu.
@@ -437,7 +516,7 @@ static class Status
     static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
 
     public static string Line(float x, float y) =>
-        $"v1.8 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
+        $"v1.8.1 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
 }
 
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>

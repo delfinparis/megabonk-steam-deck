@@ -71,6 +71,11 @@ const float Dt = 1 / 60f;
   l.Tick(P(Btn.A), Dt); for (int i = 0; i < 30; i++) l.Tick(P(Btn.A, 1), Dt); l.Tick(P(), Dt);
   Check("holding A drags instead of stepping", f.Log == "down up " && f.X > 100); }
 
+{ var (f, l) = New(true); f.CanNavigate = f.Hidden = true;
+  for (int i = 0; i < 3; i++) l.Tick(P(Btn.A), Dt); l.Tick(P(), Dt);
+  Check("A brings back an option scrolled out of sight instead of clicking", f.Log == "reveal ");
+  l.Tick(P(Btn.A), Dt); l.Tick(P(), Dt); Check("and the next A clicks it", f.Log == "reveal down up "); }
+
 // A menu like the real one: tabs, a wide and a narrow button, a scrolling list showing 3 of 6 rows, a footer.
 var menu = new System.Collections.Generic.List<Item>();
 void Add(string _, float x, float y, float w, int scroll = -1, bool visible = true) =>
@@ -104,6 +109,9 @@ Same("up leaves the list at its top", Walk(8, U, U, U), "6 4 0");
 Same("up from the footer enters at a row that shows", Walk(19, U), "12");
 Check("scrolls just enough", NavMap.ScrollTo(menu[13], 0) == 26 && NavMap.ScrollTo(menu[9], 0) == 0 && NavMap.ScrollTo(menu[7], 50) == 0);
 { var moved = menu.ConvertAll(i => { i.SY -= 40; return i; }); Check("finds an option again after scrolling", NavMap.Find(moved, menu[10]) == 10); }
+{ Item I(int window, bool title) => new() { Window = window, TitleOrFooter = title };
+  var two = new System.Collections.Generic.List<Item> { I(1, true), I(1, false), I(1, false), I(2, true), I(2, false), I(3, true) };
+  Same("starts on the tab, in a popped-out tab, or on its title buttons", $"{NavMap.Start(two, 1, 1)} {NavMap.Start(two, 2, 0)} {NavMap.Start(two, 3, 0)} {NavMap.Start(two, 9, 0)}", "2 4 5 -1"); }
 int Fixes(int w, int h, int takesAfter, double from = 0)
 {
     var watch = new ShapeWatch(); int n = 0;
@@ -166,6 +174,8 @@ class Fake : IMenuOutput
     public void MovePointer(int dx, int dy) { X += dx; Y += dy; }
     public bool CanNavigate { get; set; }
     public void Navigate(int x, int y) => Log += $"go{x},{y} ";
+    public bool Hidden;
+    public bool Reveal() { if (!Hidden) return false; Hidden = false; Log += "reveal "; return true; }
     public void LeftButton(bool d) => Log += d ? "down " : "up ";
     public void Scroll(int a) => S += a;
 }

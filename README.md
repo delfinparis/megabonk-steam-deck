@@ -101,7 +101,7 @@ The odds are worked out from published spawn rules, not measured in the game. Th
 
 Do steps 1 to 5 in Desktop Mode. Commands go in Konsole.
 
-1. **Download the installer and back up your save.** Close the game. Open `install-bonkqol.sh` on GitHub, click **Download raw file**, then run:
+1. **Download the installer and back up your save.** Close the game. On GitHub, open **Releases** and download `install-bonkqol.tar.gz`. In Downloads, right-click it > **Extract** > **Extract archive here**, then run:
    ```
    bash ~/Downloads/install-bonkqol.sh --backup
    ```
@@ -114,7 +114,7 @@ Do steps 1 to 5 in Desktop Mode. Commands go in Konsole.
    ```
    It should end with `Installed. Last step:`.
 
-   To double-click the file instead: right-click it > Properties > Permissions, allow it to run as a program, then double-click it and choose **Execute**.
+   Or double-click `install-bonkqol.sh` and choose **Execute**. It's already allowed to run, as long as it came from the `.tar.gz`.
 5. **Set the launch option.** Steam > Megabonk > Properties > General > Launch Options:
    ```
    WINEDLLOVERRIDES="winhttp=n,b" %command%
@@ -131,9 +131,9 @@ Tested on a real Steam Deck.
 | --- | --- |
 | Click both sticks (L3 + R3), or a button set to F1 | Open or close the menu |
 | D-pad or left stick | Move from option to option |
-| A | Select. On a slider, hold A and push left or right |
+| A | Select. On a slider, hold A and push left or right. If you've scrolled away from the chosen option, the first press goes back to it |
 | Right stick | Scroll (lists also scroll by themselves as you move) |
-| L1 / R1 | Previous / next tab |
+| L1 / R1 | Previous / next tab, including popped-out ones |
 | X | Fill the screen, or go back to normal size |
 | B | Close the menu |
 
@@ -192,7 +192,7 @@ The downloaded file is probably empty. Check its size:
 wc -c ~/Downloads/install-bonkqol.sh
 ```
 
-If it says 0, delete the file. On GitHub, use **Copy raw file** instead, paste into a new file in Kate, and save it to Downloads as `install-bonkqol.sh`.
+If it says 0, delete the file and extract `install-bonkqol.tar.gz` again. If that doesn't help, on GitHub use **Copy raw file** instead, paste into a new file in Kate, and save it to Downloads as `install-bonkqol.sh`.
 
 ### "This is the native Linux version"
 
@@ -220,8 +220,8 @@ To open the game folder: Steam > right-click Megabonk > Manage > Browse local fi
 
 ## Updating versions
 
-To update the mod on your Deck, download the latest `install-bonkqol.sh`, then double-click **Install or update BonkQoL** on the desktop. The first install adds that icon, and it runs the newest installer in Downloads. The installer backs up your save, removes the previous version and installs the new one. Your mod settings and any other mods are kept.
+To update the mod on your Deck, close the game and double-click **Install or update BonkQoL** on the desktop. The first install adds that icon. It gets the latest release from GitHub, or uses the newest installer in Downloads if it can't. The installer backs up your save, removes the previous version and installs the new one. Your mod settings and any other mods are kept.
 
 The script only accepts the exact mod and loader files it was tested with. To update, change the download URLs and the two SHA-256 values in the script.
 
-The source for the controller support and Map tab is in `controller/`. After changing it, run `controller/build.sh <path to BepInEx/core>` to test it, build it and embed it in the installer. It depends on BonkQoL 1.0.0's internals, so check it again when updating the mod.
+The source for the controller support and Map tab is in `controller/`. After changing it, run `controller/build.sh <path to BepInEx/core>` to test it, build it, embed it in the installer and pack `dist/install-bonkqol.tar.gz`. Attach that file to a new GitHub release. It depends on BonkQoL 1.0.0's internals, so check it again when updating the mod.

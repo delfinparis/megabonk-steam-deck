@@ -27,7 +27,7 @@ public class MapTab : DispatchProxy
             case "get_Title": return "Map";
             case "get_Order": return 70;
             case "OnMenuOpened": if (MapAlert.HasLast) _graveyard = MapAlert.LastGraveyard; return null;
-            case "DrawTab": Draw(); return null;
+            case "DrawTab": DrawSafely(); return null;
             default: return null;
         }
     }
@@ -35,10 +35,34 @@ public class MapTab : DispatchProxy
     // Unity draws in two passes that must match, so changes wait until the end of a pass.
     static void Later(bool pressed, Action change) { if (pressed) _change = change; }
 
+    static string _broken;
+
+    /// <summary>Keeps a problem in this tab from breaking the rest of the menu.</summary>
+    static void DrawSafely()
+    {
+        if (_broken != null)
+        {
+            try { Gui.Label("This tab stopped working: " + _broken); } catch { } // already logged
+            return;
+        }
+        object back = null;
+        _change = null;
+        try { back = Gui.Background; Draw(); }
+        catch (Exception e)
+        {
+            _broken = (e.InnerException ?? e).Message;
+            _change = null;
+            Plugin.Warn("the Map tab stopped: " + e);
+            Gui.CloseOpen();
+        }
+        finally { if (back != null) Gui.Background = back; }
+
+        try { _change?.Invoke(); }
+        catch (Exception e) { Plugin.Warn("a Map tab change didn't work: " + e); }
+    }
+
     static void Draw()
     {
-        _change = null;
-        object back = Gui.Background;
         MapRule rule = MapAlert.RuleOf(_graveyard);
         int preset = MapAlert.PresetOf(_graveyard);
 
@@ -110,8 +134,6 @@ public class MapTab : DispatchProxy
         Gui.Label($"Maps since the game started: {MapAlert.Seen}, good ones: {MapAlert.Good}.");
 
         Gui.EndScroll();
-        Gui.Background = back;
-        _change?.Invoke();
     }
 
     static void Toggle(bool on, string text, Action change)
@@ -227,11 +249,29 @@ static class Gui
     public static void Label(string text, float width = 0) =>
         _label.Invoke(null, new[] { text, width > 0 ? Options(_label, Width(width)) : Options(_label) });
 
-    public static void BeginRow() => _beginRow.Invoke(null, new[] { Options(_beginRow) });
-    public static void EndRow() => _endRow.Invoke(null, null);
+    static int _openRows, _openScrolls;
 
-    public static object BeginScroll(object at) => Nav.BeginScroll(_beginScroll.Invoke(null, new[] { at ?? _emptyScroll, Options(_beginScroll) }));
-    public static void EndScroll() { _endScroll.Invoke(null, null); Nav.EndScroll(); }
+    public static void BeginRow() { _beginRow.Invoke(null, new[] { Options(_beginRow) }); _openRows++; }
+    public static void EndRow() { _openRows--; _endRow.Invoke(null, null); }
+
+    /// <summary>Ends whatever a failed drawing left open, since Unity needs every start to have an end.</summary>
+    public static void CloseOpen()
+    {
+        try
+        {
+            while (_openRows > 0) EndRow();
+            while (_openScrolls > 0) EndScroll();
+        }
+        catch (Exception e) { Plugin.Warn("the Map tab's layout couldn't be closed: " + e.Message); }
+    }
+
+    public static object BeginScroll(object at)
+    {
+        object now = _beginScroll.Invoke(null, new[] { at ?? _emptyScroll, Options(_beginScroll) });
+        _openScrolls++;
+        return Nav.BeginScroll(now);
+    }
+    public static void EndScroll() { _openScrolls--; _endScroll.Invoke(null, null); Nav.EndScroll(); }
 
     static object Style(int size)
     {

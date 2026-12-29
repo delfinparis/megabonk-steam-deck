@@ -29,11 +29,13 @@ public static class Nav
     // The chosen option
     static Item _focus;
     static bool _hasFocus, _scrollToFocus;
-    static int _startTab = -1;
+    static int _startTab = -1, _startWindow;
     static float _column = float.NaN, _setX = -1, _setY = -1;
 
     public static bool Ready => _installed && !_failed;
     public static bool Focused => Ready && _hasFocus;
+    /// <summary>The window the chosen option is in, or -1.</summary>
+    public static int Window => !Ready ? -1 : _hasFocus ? _focus.Window : _startTab >= 0 ? _startWindow : -1;
     public static bool OnSlider => Focused && _focus.Slider >= 0;
 
     static void Fail(string why)
@@ -268,11 +270,10 @@ public static class Nav
 
         if (_startTab >= 0)
         {
-            int seen = 0, tab = -1;
-            for (int i = 0; i < _items.Count && tab < 0; i++)
-                if (!_items[i].TitleOrFooter && _items[i].Window == _menu.MainId && seen++ == _startTab) tab = i;
+            int start = NavMap.Start(_items, _startWindow, _startTab);
+            if (start < 0 && _emptyFrames < 30) return; // that window hasn't been drawn yet
             _startTab = -1;
-            _focus = _items[Math.Max(0, tab)];
+            _focus = _items[Math.Max(0, start)];
             _hasFocus = true;
             _column = float.NaN;
         }
@@ -282,9 +283,15 @@ public static class Nav
     // ---- Called once per game frame ----
 
     /// <summary>Starts on the button of the selected tab.</summary>
-    public static void StartAtTab(int tab)
+    public static void StartAtTab(int tab) => Start(_menu?.MainId ?? -1, tab);
+
+    /// <summary>Starts on the first option in a popped-out tab.</summary>
+    public static void StartInWindow(int window) => Start(window, 0);
+
+    static void Start(int window, int option)
     {
-        _startTab = Math.Max(0, tab);
+        _startWindow = window;
+        _startTab = Math.Max(0, option);
         _hasFocus = _scrollToFocus = false;
         _items.Clear();
         _building.Clear();
@@ -302,11 +309,20 @@ public static class Nav
         _scrollToFocus = _focus.Scroll >= 0;
     }
 
+    /// <summary>Scrolls back to the chosen option if it's out of sight. False if it can be clicked now.</summary>
+    public static bool Reveal()
+    {
+        if (!Focused || _focus.Visible) return false;
+        _scrollToFocus = _focus.Scroll >= 0;
+        return true;
+    }
+
     /// <summary>Puts the real pointer on the chosen option, so that A clicks it. Moves it only when the option moves.</summary>
     public static void Frame(bool open, bool holdingA)
     {
         _frame++;
         if (!open || !Ready) return;
+        _menu.FollowWindows();
         if (!_hasFocus)
         {
             if (++_emptyFrames > 120) Fail(_sawWindow ? "no options were seen in the menu" : "the menu's drawing wasn't seen");

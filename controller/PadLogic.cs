@@ -26,6 +26,8 @@ public interface IMenuOutput
     /// <summary>True when Navigate works. Otherwise the stick and D-pad move the pointer.</summary>
     bool CanNavigate { get; }
     void Navigate(int dx, int dy);
+    /// <summary>If the chosen option is out of sight, starts bringing it back and returns true. A click then would hit something else.</summary>
+    bool Reveal();
     void LeftButton(bool down);
     void Scroll(int amount);
 }
@@ -89,7 +91,10 @@ public sealed class PadLogic
         if (_out.CanNavigate && !_held) Direction(s, dt); else Pointer(s, dt);
 
         bool a = (s.Buttons & Btn.A) != 0;
-        if (Pressed(Btn.A)) { _held = true; _out.LeftButton(true); }
+        if (Pressed(Btn.A))
+        {
+            if (!_out.CanNavigate || !_out.Reveal()) { _held = true; _out.LeftButton(true); }
+        }
         else if (!a) Release();
 
         if (Math.Abs(s.RY) > DeadZone)
