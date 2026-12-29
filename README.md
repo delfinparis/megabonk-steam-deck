@@ -20,6 +20,8 @@ Do steps 1 to 5 in Desktop Mode. Commands go in Konsole.
    bash ~/Downloads/install-bonkqol.sh
    ```
    It should end with `Installed. Last step:`.
+
+   To double-click the file instead: right-click it > Properties > Permissions, allow it to run as a program, then double-click it and choose **Execute**.
 5. **Set the launch option.** Steam > Megabonk > Properties > General > Launch Options:
    ```
    WINEDLLOVERRIDES="winhttp=n,b" %command%
@@ -112,7 +114,7 @@ To open the game folder: Steam > right-click Megabonk > Manage > Browse local fi
 
 ## Updating versions
 
-To update the mod on your Deck, download the latest `install-bonkqol.sh`, replacing the old file, and run it. It backs up your save, removes the previous version and installs the new one. Your mod settings and any other mods are kept.
+To update the mod on your Deck, download the latest `install-bonkqol.sh`, then double-click **Install or update BonkQoL** on the desktop. The first install adds that icon, and it runs the newest installer in Downloads. The installer backs up your save, removes the previous version and installs the new one. Your mod settings and any other mods are kept.
 
 The script only accepts the exact mod and loader files it was tested with. To update, change the download URLs and the two SHA-256 values in the script.
 

@@ -4,6 +4,12 @@
 #        bash install-bonkqol.sh --backup   (only back up your save)
 #        bash install-bonkqol.sh --off   (turn mods off)   --on   (turn them back on)
 set -euo pipefail
+# Double-clicked, so there's no terminal: open one that stays up to show the result.
+if [ ! -t 0 ] && [ ! -t 1 ] && [ ! -t 2 ] && [ -z "${BONKQOL_WINDOW:-}" ] \
+   && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v konsole >/dev/null; then
+  export BONKQOL_WINDOW=1
+  exec konsole --hold -e bash "$(realpath "$0")" "$@"
+fi
 export MOD_SHA=21e692ed6542462f406aaedeab1936cbc500b846b088b3941c781e93645761d4
 export BEP_SHA=d475eb6c481a9c117adfad6c8580508e384de242518207c704a184a0e4062217
 exec python3 -I - "$@" <<'PY'
@@ -485,6 +491,32 @@ def remove_old_version(game):
     if removed:
         print("Removed the previous version (your settings and other mods were kept)")
 
+UPDATER = """#!/usr/bin/env bash
+# Runs the newest BonkQoL installer in Downloads. Created by install-bonkqol.sh.
+f=$(ls -t "$HOME"/Downloads/install-bonkqol*.sh 2>/dev/null | head -n 1)
+if [ -z "$f" ]; then echo "No install-bonkqol.sh in Downloads. Download it from GitHub first."; exit 1; fi
+if [ ! -s "$f" ]; then echo "$f is empty. Download it again."; exit 1; fi
+echo "Using $f"
+exec bash "$f"
+"""
+
+def add_desktop_icon():
+    """Optional extra, so a problem here never fails the install."""
+    desktop = home/"Desktop"
+    if not desktop.is_dir() or not shutil.which("konsole"):
+        return
+    try:
+        script = home/".local/share/bonkqol/update.sh"
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text(UPDATER)
+        icon = desktop/"Install or update BonkQoL.desktop"
+        icon.write_text("[Desktop Entry]\nType=Application\nName=Install or update BonkQoL\n"
+                        f'Exec=konsole --hold -e bash "{script}"\nIcon=system-software-update\nTerminal=false\n')
+        icon.chmod(0o755)
+        print('Added a desktop icon: "Install or update BonkQoL"')
+    except OSError as e:
+        print("Couldn't add the desktop icon:", e)
+
 args = sys.argv[1:]
 flag = args.pop(0) if args and args[0] in ("--on", "--off", "--backup") else None
 game = Path(args[0]).expanduser() if args else find_game()
@@ -524,6 +556,7 @@ pad.parent.mkdir(parents=True, exist_ok=True)
 pad.write_bytes(base64.b64decode(CONTROLLER_DLL))
 print("Added controller support 1.1.0")
 (game/"winhttp.dll.off").unlink(missing_ok=True)
+add_desktop_icon()
 
 print('''
 Installed. Last step: Steam > Megabonk > Properties > General > Launch Options, paste:
