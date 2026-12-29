@@ -56,6 +56,9 @@ const float Dt = 1 / 60f;
   l.Tick(P(Btn.A, 1), Dt); Check("the game gets its input while the menu is closed", !l.BlockGame); }
 { var m = PadLogic.Merge(P(), P(Btn.A, -1, 0.5f)); var n = PadLogic.Merge(P(Btn.B, -1), P(Btn.A, 0.3f));
   Check("a silent pad doesn't hide the working one", m.Buttons == Btn.A && m.LX == -1 && m.LY == 0.5f && n.LX == -1 && n.Buttons == (Btn.A | Btn.B)); }
+{ var (f, l) = New(true);
+  for (int i = 0; i < 3; i++) l.Tick(P(Btn.X), Dt);
+  Check("X changes the size once per press", f.Log == "size "); }
 return failed == 0 ? 0 : 1;
 
 class Fake : IMenuOutput
@@ -64,6 +67,7 @@ class Fake : IMenuOutput
     public bool MenuOpen { get; set; }
     public void ToggleMenu() { MenuOpen = !MenuOpen; Log += "toggle "; }
     public void CenterPointer() => Centered++;
+    public void ToggleFullSize() => Log += "size ";
     public void ChangeTab(int s) => Log += $"tab{s} ";
     public void MovePointer(int dx, int dy) { X += dx; Y += dy; }
     public void LeftButton(bool d) => Log += d ? "down " : "up ";

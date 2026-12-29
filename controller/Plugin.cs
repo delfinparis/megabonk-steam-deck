@@ -11,7 +11,7 @@ using HarmonyLib;
 namespace BonkQoLController;
 
 /// <summary>Adds gamepad control to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.2.0")]
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.3.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -132,6 +132,44 @@ sealed class Menu : IMenuOutput
         _selected.SetValue(host, ((int)_selected.GetValue(host) + step + count) % count);
     }
 
+    // Size of the menu's window. Optional: without it, only the X button stops working.
+    FieldInfo _window, _rect, _height, _minimized;
+    PropertyInfo _screenW, _screenH;
+    bool _sizeFailed;
+
+    /// <summary>Fills the screen, or goes back to BonkQoL's normal size. BonkQoL saves the result itself.</summary>
+    public void ToggleFullSize()
+    {
+        object host = Host;
+        if (host == null || _sizeFailed) return;
+        try
+        {
+            _window ??= Need(host.GetType().GetField("_mainWindow", Any), "_mainWindow");
+            object window = _window.GetValue(host);
+            if (window == null) return;
+            Type t = window.GetType();
+            _rect ??= Need(t.GetField("Rect", Any), "Rect");
+            _height ??= Need(t.GetField("ExpandedHeight", Any), "ExpandedHeight");
+            _minimized ??= Need(t.GetField("Minimized", Any), "Minimized");
+            Type screen = Type.GetType("UnityEngine.Screen, UnityEngine.CoreModule", true);
+            _screenW ??= Need(screen.GetProperty("width"), "Screen.width");
+            _screenH ??= Need(screen.GetProperty("height"), "Screen.height");
+
+            const float edge = 8f, normalX = 36f, normalWidth = 580f, normalHeight = 680f;
+            float fullWidth = (int)_screenW.GetValue(null) - 2 * edge, fullHeight = (int)_screenH.GetValue(null) - 2 * edge;
+            object now = _rect.GetValue(window);
+            bool isFull = !(bool)_minimized.GetValue(window)
+                && (float)_rect.FieldType.GetProperty("width").GetValue(now) >= fullWidth - 1
+                && (float)_height.GetValue(window) >= fullHeight - 1;
+            float x = isFull ? normalX : edge, w = isFull ? normalWidth : fullWidth;
+            float h = isFull ? Math.Min(normalHeight, fullHeight) : fullHeight;
+            _minimized.SetValue(window, false);
+            _height.SetValue(window, h);
+            _rect.SetValue(window, Activator.CreateInstance(_rect.FieldType, x, x, w, h));
+        }
+        catch (Exception e) { _sizeFailed = true; Plugin.Warn("the X button can't resize the menu: " + e.Message); }
+    }
+
     public void MovePointer(int dx, int dy) => Native.MovePointer(dx, dy);
     public void LeftButton(bool down)
     {
@@ -191,7 +229,7 @@ static class GamePad
 {
     static readonly (int Key, Btn Button)[] Keys = // UnityEngine.KeyCode.JoystickButton0 is 330
     {
-        (330, Btn.A), (331, Btn.B), (334, Btn.LB), (335, Btn.RB), (338, Btn.L3), (339, Btn.R3),
+        (330, Btn.A), (331, Btn.B), (332, Btn.X), (334, Btn.LB), (335, Btn.RB), (338, Btn.L3), (339, Btn.R3),
     };
     static readonly (string Name, Btn Button)[] Actions =
     {
@@ -263,7 +301,7 @@ static class Status
     static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
 
     public static string Line(float x, float y) =>
-        $"v1.2 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}";
+        $"v1.3 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}";
 }
 
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>

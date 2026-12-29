@@ -41,6 +41,7 @@ The installer adds a small plugin that lets the gamepad control the mod menu. Bo
 | A | Click (hold to drag sliders and windows) |
 | Right stick | Scroll |
 | LB / RB | Previous / next tab |
+| X | Fill the screen, or go back to normal size |
 | B | Close the menu |
 
 While the menu is open, the game ignores the controller. It doesn't pause, so pause first if you're mid-run.
@@ -84,7 +85,7 @@ The Windows version can start at a very low resolution. On the main menu, click 
 
 ### The mod menu changed size
 
-BonkQoL shrinks its menu to fit the game window and saves the smaller size. Set the game's resolution to **1280 x 800** (see [Blurry text](#blurry-text)), then click **Reset** at the bottom of the mod menu.
+BonkQoL shrinks its menu to fit the game window and saves the smaller size. Set the game's resolution to **1280 x 800** (see [Blurry text](#blurry-text)), then click **Reset** at the bottom of the mod menu, or press **X** on the controller.
 
 ### The installer prints nothing
 

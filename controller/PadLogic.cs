@@ -5,7 +5,7 @@ namespace BonkQoLController;
 [Flags]
 public enum Btn : ushort
 {
-    None = 0, L3 = 0x40, R3 = 0x80, LB = 0x100, RB = 0x200, A = 0x1000, B = 0x2000,
+    None = 0, L3 = 0x40, R3 = 0x80, LB = 0x100, RB = 0x200, A = 0x1000, B = 0x2000, X = 0x4000,
 }
 
 public struct PadState
@@ -21,6 +21,7 @@ public interface IMenuOutput
     void ToggleMenu();
     void CenterPointer();
     void ChangeTab(int step);
+    void ToggleFullSize();
     void MovePointer(int dx, int dy);
     void LeftButton(bool down);
     void Scroll(int amount);
@@ -77,6 +78,7 @@ public sealed class PadLogic
 
         if (Pressed(Btn.LB)) _out.ChangeTab(-1);
         if (Pressed(Btn.RB)) _out.ChangeTab(1);
+        if (Pressed(Btn.X)) { Release(); _out.ToggleFullSize(); }
 
         // Move before clicking so a press lands where the pointer is now.
         float len = MathF.Sqrt(s.LX * s.LX + s.LY * s.LY);
