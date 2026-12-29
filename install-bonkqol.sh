@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Installs BepInEx + BonkQoL 1.0.0, plus gamepad control for its menu, into the Proton (Windows) copy of Megabonk on SteamOS.
 # Usage: bash install-bonkqol.sh [optional path to the Megabonk folder]
+#        bash install-bonkqol.sh --backup   (only back up your save)
 #        bash install-bonkqol.sh --off   (turn mods off)   --on   (turn them back on)
 set -euo pipefail
 export MOD_SHA=21e692ed6542462f406aaedeab1936cbc500b846b088b3941c781e93645761d4
 export BEP_SHA=d475eb6c481a9c117adfad6c8580508e384de242518207c704a184a0e4062217
 exec python3 -I - "$@" <<'PY'
-import base64, hashlib, io, os, re, shutil, subprocess, sys, time, zipfile
+import base64, filecmp, hashlib, io, os, re, shutil, subprocess, sys, time, zipfile
 from pathlib import Path
 
 BASE = "https://thunderstore.io/package/download/"
@@ -369,18 +370,83 @@ AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 AAAAAAAAAAAAAAAAAAAAAAAA
 """
 
-def find_game():
+def steam_libraries():
     libs = []
     for root in (home/".local/share/Steam", home/".steam/steam"):
         libs.append(root)
         vdf = root/"steamapps/libraryfolders.vdf"
         if vdf.is_file():
             libs += [Path(p) for p in re.findall(r'"path"\s+"([^"]+)"', vdf.read_text(errors="replace"))]
-    found = [l/"steamapps/common/Megabonk" for l in libs]
+    return list(dict.fromkeys(l.resolve() for l in libs if l.is_dir()))
+
+def find_game():
+    found = [l/"steamapps/common/Megabonk" for l in steam_libraries()]
     found = [g for g in found if g.is_dir()]
     if not found:
         sys.exit("Couldn't find Megabonk. Is it installed? You can also pass its folder as an argument.")
     return next((g for g in found if (g/"Megabonk.exe").is_file()), found[0])
+
+def game_running():
+    for p in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            # only an argument that is the game's path, not text that mentions it
+            if any(re.search(rb"(^|[/\\])Megabonk\.(exe|x86_64)$", arg) for arg in p.read_bytes().split(b"\0")):
+                return True
+        except OSError:
+            pass
+    return False
+
+def find_saves(game):
+    """Every place Megabonk keeps progress: native Linux, Proton, and Steam's local cloud copy."""
+    saves = [("linux", p) for p in (home/".config/unity3d").glob("*/Megabonk")]
+    libs = steam_libraries()
+    if game.parent.name == "common" and game.parents[1].name == "steamapps":
+        libs.append(game.parents[2].resolve())    # covers a folder passed by hand
+    ids = set()
+    for lib in dict.fromkeys(libs):
+        for acf in (lib/"steamapps").glob("appmanifest_*.acf"):
+            if re.search(r'"installdir"\s+"Megabonk"', acf.read_text(errors="replace")):
+                ids.add(acf.stem.split("_")[1])
+        saves += [("proton", p) for p in (lib/"steamapps/compatdata").glob(
+            "*/pfx/drive_c/users/*/AppData/LocalLow/*/Megabonk")]
+    for lib in libs:
+        saves += [("steam-cloud", p) for i in ids for p in (lib/"userdata").glob(f"*/{i}")]
+    unique = {}
+    for kind, p in saves:
+        if p.is_dir():
+            unique.setdefault(p.resolve(), kind)
+    return [(kind, p) for p, kind in unique.items()]
+
+def back_up_saves(game):
+    saves = find_saves(game)
+    if not saves:
+        print("No save data found to back up. (Normal if you've never launched the game.)")
+        return
+    root = home/"Megabonk-save-backups"
+    stamp = time.strftime("%Y-%m-%d_%H%M%S")
+    final = root/stamp
+    n = 1
+    while final.exists():
+        n += 1
+        final = root/f"{stamp}_{n}"
+    work = root/(final.name + ".incomplete")
+    try:
+        notes = []
+        for n, (kind, src) in enumerate(saves, 1):
+            dst = work/f"{n}-{kind}"
+            shutil.copytree(src, dst, symlinks=True)
+            for f in src.rglob("*"):
+                if f.is_file() and not f.is_symlink() and not filecmp.cmp(f, dst/f.relative_to(src), shallow=False):
+                    raise OSError(f"copy doesn't match: {f}")
+            notes.append(f"{dst.name}  came from  {src}")
+        (work/"README.txt").write_text("To restore, close the game and copy a folder's contents back to where it came from.\n\n"
+                                       + "\n".join(notes) + "\n")
+        work.rename(final)
+    except (OSError, shutil.Error) as e:
+        sys.exit(f"Couldn't back up your save, so nothing was installed: {e}")
+    print("Backed up your save to", final)
+    for kind, src in saves:
+        print(f"  {kind}: {src}")
 
 def fetch(url, sha):
     print("Downloading", url)
@@ -404,9 +470,16 @@ def extract(z, prefix, dest):
         out.write_bytes(z.read(i))
 
 args = sys.argv[1:]
-flag = args.pop(0) if args and args[0] in ("--on", "--off") else None
+flag = args.pop(0) if args and args[0] in ("--on", "--off", "--backup") else None
 game = Path(args[0]).expanduser() if args else find_game()
 print("Game folder:", game)
+
+if flag in (None, "--backup"):
+    if game_running():
+        sys.exit("Megabonk is running. Close it, then run this again.")
+    back_up_saves(game)             # always first, before anything is changed
+    if flag:
+        sys.exit()
 
 if flag:
     on, off = game/"winhttp.dll", game/"winhttp.dll.off"
@@ -426,11 +499,6 @@ This is the native Linux version, which this mod loader can't use. Switch it to 
 Let Steam finish the download, then run this script again.""")
 
 bep, mod = fetch(*BEP), fetch(*MOD)
-
-for save in (home/".config/unity3d").glob("*/Megabonk"):
-    backup = home/f"Megabonk-save-backup-{time.strftime('%Y%m%d-%H%M%S')}"
-    shutil.copytree(save, backup)
-    print("Backed up native Linux save data to", backup)
 
 extract(bep, "BepInExPack/", game)
 extract(mod, "plugins/", game/"BepInEx/plugins")

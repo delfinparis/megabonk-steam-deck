@@ -6,29 +6,25 @@ Status: the mod is installed and working on a real Steam Deck (December 2026).
 
 ## Setup
 
-Do steps 1 to 6 in Desktop Mode. Commands go in Konsole. Paths assume the game is on internal storage.
+Do steps 1 to 5 in Desktop Mode. Commands go in Konsole.
 
-1. **Back up your save before switching to Proton.** Close the game, then run:
+1. **Download the installer and back up your save.** Close the game. Open `install-bonkqol.sh` on GitHub, click **Download raw file**, then run:
    ```
-   cp -a ~/.config/unity3d ~/unity3d-backup
+   bash ~/Downloads/install-bonkqol.sh --backup
    ```
-   No message means it worked. The installer runs too late to protect you from a problem in steps 2 and 3.
+   It should say `Backed up your save to` and a folder. If it prints nothing, see [The installer prints nothing](#the-installer-prints-nothing). Do this before switching to Proton.
 2. **Switch to the Windows version.** Steam > right-click Megabonk > Properties > Compatibility > force **Proton 9.0**. Proton Experimental should also work, but it updates often and could break mods. Let the download finish. The game folder should now contain `Megabonk.exe`, not `Megabonk.x86_64`.
 3. **Launch once and check your unlocks are there**, then quit. If they're missing, stop; switching Proton off should bring back the old save. If the text is a blur, see [Blurry text](#blurry-text).
-4. **Back up the Proton save.** The installer doesn't do this for you.
-   ```
-   mkdir -p ~/megabonk-proton-backup && cp -a --parents ~/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/AppData/LocalLow/*/Megabonk ~/megabonk-proton-backup/ && echo "Backed up"
-   ```
-5. **Install.** Open `install-bonkqol.sh` on GitHub, click **Download raw file**, then run:
+4. **Install.** This backs up your save again first, including the Proton one.
    ```
    bash ~/Downloads/install-bonkqol.sh
    ```
-   It should end with `Installed. Last step:`. If it prints nothing, see [The installer prints nothing](#the-installer-prints-nothing).
-6. **Set the launch option.** Steam > Megabonk > Properties > General > Launch Options:
+   It should end with `Installed. Last step:`.
+5. **Set the launch option.** Steam > Megabonk > Properties > General > Launch Options:
    ```
    WINEDLLOVERRIDES="winhttp=n,b" %command%
    ```
-7. **Launch.** The first start can take a few minutes, and a text console window may open. "BonkQoL v1.0.0" should show in the bottom-right corner.
+6. **Launch.** The first start can take a few minutes, and a text console window may open. "BonkQoL v1.0.0" should show in the bottom-right corner.
 
 ## Controls
 
@@ -68,6 +64,16 @@ bash ~/Downloads/install-bonkqol.sh --on
 
 `--off` stops the mods loading but leaves their files in the game folder.
 
+## Save backups
+
+Every install backs up your save before changing anything, and stops if the backup fails. Backups go in a dated folder in `~/Megabonk-save-backups`, and old ones are never deleted. To make one at any time:
+
+```
+bash ~/Downloads/install-bonkqol.sh --backup
+```
+
+To restore, close the game and open the backup. Its `README.txt` lists where each folder came from; copy the contents back there. If Steam then reports a cloud conflict, choose the local files.
+
 ## Troubleshooting
 
 ### Blurry text
@@ -98,9 +104,9 @@ Check the log:
 tail -n 30 ~/.local/share/Steam/steamapps/common/Megabonk/BepInEx/LogOutput.log
 ```
 
-- **No `BepInEx` folder:** the installer didn't finish. Redo step 5.
+- **No `BepInEx` folder:** the installer didn't finish. Redo step 4.
 - **Mod works but the controller doesn't:** run `grep -i controller` on that log. It should say `Controller ready` and `Controller: running`. If there's nothing, run the installer again and check it prints `Added controller support`.
-- **No log file:** the loader never started. Recheck steps 2 and 6.
+- **No log file:** the loader never started. Recheck steps 2 and 5.
 
 To open the game folder: Steam > right-click Megabonk > Manage > Browse local files.
 
