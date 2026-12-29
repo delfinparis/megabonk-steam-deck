@@ -1,9 +1,9 @@
 # Map Alert: plan and research
 
-Status: built in version 1.7.0 as the **Map** tab, with the four presets below and custom numbers. How to use it is in the [README](../README.md#map). Not yet tried on a real Deck.
+Status: built as the **Map** tab, with the four presets below and custom numbers. Legendary alerts were added in 1.8.0. How to use it is in the [README](../README.md#map). Not yet tried on a real Deck.
 
 - "Default" below is called **Suggested** in the menu.
-- Not built: the optional rarity switches (Legendary Shady Guy or microwave).
+- Legendary Shady Guys, Legendary microwaves and golden Charge Shrines ([only Legendary stat bonuses](https://megabonk.wiki/wiki/Charge_Shrine)) are bonus alerts with their own switches. They don't change whether a map counts as good.
 - Counts come from the game's own shrine counter. Every new map's counts are written to `BepInEx/LogOutput.log`, which can be used to check the odds.
 
 The research behind the presets follows.

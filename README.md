@@ -85,8 +85,9 @@ When stage 1 loads, a message shows what's on the map, whether it's a good one, 
 
 - To make your own, press **-** or **+** next to a number. It starts from the setting you had and becomes Custom. "any" means it doesn't matter.
 - **Enough Moai, or enough Moai + Shady together, will do:** when on, a map needs only one of those two.
+- **Legendary Shady Guy, Legendary microwave and golden Charge Shrine:** each has its own switch, and all start on. The message adds a line for them, and shows even if the map misses your numbers. Golden Charge Shrines give only Legendary upgrades; they're the only shrines with a special version. About 1 in 5 Forest or Desert maps has a Legendary Shady Guy or microwave. There are no published odds for golden shrines, so turn that switch off if it shows up too often.
 - Forest and Desert share one setting. Graveyard has its own.
-- Turn off all messages, or only the ones for maps that miss.
+- Turn off all messages, or only the ones for maps that miss. A Legendary or golden find still shows with those off.
 - **Reset to Suggested** goes back to the default. **Close and show an example** lets you see the message.
 
 The odds are worked out from published spawn rules, not measured in the game. The research is in [docs/map-alert.md](docs/map-alert.md).

@@ -128,6 +128,9 @@ Check("Graveyard is 6, 7, 9 and 10 Bald Heads", string.Join(",", Array.ConvertAl
   var one = new MapRule { Moai = 4, Either = true }; Same("either-or with only one of them set still needs it", string.Join("; ", one.Missing(Map(3, 9, 0))), "4 Moai");
   Check("no numbers set takes every map", new MapRule().Missing(Map(0, 0, 0)).Count == 0); }
 Same("rule in words", MapPresets.Rule(false, 1).Text() + " | " + MapPresets.Rule(true, 1).Text(), "4+ Moai (or 8+ Moai + Shady), 2+ microwaves | 7+ Bald Heads");
+{ var c = Map(4, 3, 2); Check("no Legendary, no extra line", c.Legendary(true, true, true) == null);
+  c.LegendaryShady = 1; Same("one Legendary", c.Legendary(true, true, true), "Legendary Shady Guy"); Check("switched off means silent", c.Legendary(false, true, true) == null);
+  c.LegendaryMicrowaves = 2; Same("both kinds", c.Legendary(true, true, true), "Legendary Shady Guy, 2 Legendary microwaves"); Same("one kind switched off", c.Legendary(false, true, true), "2 Legendary microwaves"); c.GoldenShrines = 1; Same("golden shrine", c.Legendary(false, false, true), "golden Charge Shrine"); }
 { // The stated odds, from the published spawn rules: 14 slots, 5 equal kinds, 1 or 2 microwaves
   var rnd = new Random(1); const int n = 400000; var hits = new int[4];
   for (int i = 0; i < n; i++) { var k = new int[5]; for (int s = 0; s < 14; s++) k[rnd.Next(5)]++; var c = Map(k[0], k[1], 1 + rnd.Next(2), k[2]);

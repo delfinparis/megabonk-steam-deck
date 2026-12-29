@@ -11,7 +11,7 @@ using HarmonyLib;
 namespace BonkQoLController;
 
 /// <summary>Adds gamepad control and a Map tab to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.7.0")]
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.8.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -437,7 +437,7 @@ static class Status
     static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
 
     public static string Line(float x, float y) =>
-        $"v1.7 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
+        $"v1.8 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
 }
 
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>

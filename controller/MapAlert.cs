@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Configuration;
@@ -13,7 +14,7 @@ static class MapAlert
     static readonly ConfigEntry<int>[] Preset = new ConfigEntry<int>[2];
     static readonly ConfigEntry<int>[,] Custom = new ConfigEntry<int>[2, MapRule.Fields];
     static readonly ConfigEntry<bool>[] Either = new ConfigEntry<bool>[2];
-    public static ConfigEntry<bool> On, ShowMisses;
+    public static ConfigEntry<bool> On, ShowMisses, LegendaryShady, LegendaryMicrowaves, GoldenShrines;
     static ConfigEntry<float> _seconds;
 
     static bool _ready, _failed;
@@ -22,18 +23,22 @@ static class MapAlert
     static bool _hostOn;
 
     // The message being shown, and the last map counted
-    static string _title, _line1, _line2;
+    static string _title, _line1, _line2, _bonus;
     static bool _good;
     public static MapCounts Last;
     public static bool HasLast, LastGraveyard;
     public static int Seen, Good;
 
+    public static string LegendaryProblem => Game.NoRarity;
     public static string Problem => _failed ? "Can't read maps in this game version: " + _why : null;
 
     public static void Install(ConfigFile config, Harmony harmony, Menu menu)
     {
         On = config.Bind("MapAlert", "On", true, "Show a message about each new stage 1 map.");
         ShowMisses = config.Bind("MapAlert", "ShowMisses", true, "Also show a message when the map isn't a good one, with what it lacks.");
+        LegendaryShady = config.Bind("MapAlert", "LegendaryShadyGuy", true, "Say when a map has a Legendary Shady Guy, even if it isn't a good map.");
+        LegendaryMicrowaves = config.Bind("MapAlert", "LegendaryMicrowave", true, "Say when a map has a Legendary microwave, even if it isn't a good map.");
+        GoldenShrines = config.Bind("MapAlert", "GoldenChargeShrine", true, "Say when a map has a golden Charge Shrine, even if it isn't a good map.");
         _seconds = config.Bind("MapAlert", "Seconds", 8f, "How long the message stays up.");
         for (int g = 0; g < 2; g++)
         {
@@ -107,20 +112,26 @@ static class MapAlert
         else if (_hostOn) { menu.SetDrawing(false); _hostOn = false; }
     }
 
+    /// <summary>The Legendary finds on a map, going by which ones are switched on.</summary>
+    public static string Bonus(MapCounts counts) => counts.Legendary(LegendaryShady.Value, LegendaryMicrowaves.Value, GoldenShrines.Value);
+
     static void NewMap(MapCounts counts)
     {
+        Game.CountLegendary(ref counts);
         (Last, LastGraveyard, HasLast) = (counts, Game.Graveyard, true);
         List<string> missing = RuleOf(LastGraveyard).Missing(counts);
         Seen++;
         if (missing.Count == 0) Good++;
-        Plugin.Info($"new map (type {Game.MapType}): {counts.Text(LastGraveyard)}. " + (missing.Count == 0 ? "Good map." : "Needs " + string.Join(", ", missing) + "."));
-        if (On.Value && (missing.Count == 0 || ShowMisses.Value)) Show(counts, LastGraveyard, missing);
+        Plugin.Info($"new map (type {Game.MapType}): {counts.Text(LastGraveyard)}. " + (missing.Count == 0 ? "Good map." : "Needs " + string.Join(", ", missing) + ".")
+            + $" Legendary: {counts.LegendaryShady} Shady, {counts.LegendaryMicrowaves} microwave, {counts.GoldenShrines} golden Charge Shrine.");
+        if (On.Value && (missing.Count == 0 || ShowMisses.Value || Bonus(counts) != null)) Show(counts, LastGraveyard, missing);
     }
 
     static void Show(MapCounts counts, bool graveyard, List<string> missing)
     {
         _good = missing.Count == 0;
-        _title = _good ? "GOOD MAP" : "Not a good map";
+        _bonus = Bonus(counts);
+        _title = _good ? "GOOD MAP" : _bonus != null ? "LEGENDARY FOUND" : "Not a good map";
         _line1 = counts.Text(graveyard);
         _line2 = _good ? "Matches your " + MapPresets.Names[PresetOf(graveyard)] + " setting" : "Needs " + string.Join(", ", missing);
         _until = _now + Math.Clamp(_seconds.Value, 1f, 60f);
@@ -130,7 +141,7 @@ static class MapAlert
     public static void Example(bool graveyard)
     {
         MapRule r = RuleOf(graveyard);
-        var c = new MapCounts { Bald = r.Bald, Moai = r.Moai, Shady = Math.Max(r.Shady, r.Together - r.Moai), Microwaves = r.Microwaves, Curses = r.Curses };
+        var c = new MapCounts { Bald = r.Bald, Moai = r.Moai, Shady = Math.Max(r.Shady, r.Together - r.Moai), Microwaves = r.Microwaves, Curses = r.Curses, LegendaryShady = 1, LegendaryMicrowaves = 1, GoldenShrines = 1 };
         Show(c, graveyard, r.Missing(c));
         _title = "GOOD MAP (example)";
     }
@@ -140,7 +151,7 @@ static class MapAlert
     static void DrawMessage()
     {
         if (_drawFailed || _now >= _until || Plugin.BlockGame) return;
-        try { if (Unity.IsRepaint) Gui.Message(_title, _line1, _line2, _good); }
+        try { if (Unity.IsRepaint) Gui.Message(_title, _line1, _line2, _bonus, _good); }
         catch (Exception e) { _drawFailed = true; Plugin.Warn("map messages can't be drawn: " + e); }
     }
 
@@ -169,6 +180,43 @@ static class MapAlert
             _find = list.GetMethod("TryGetValue") ?? throw new MissingMemberException("TryGetValue");
             _total = Unity.Member(list.GetGenericArguments()[1], "numTotal");
             _init = true;
+        }
+
+        public static string NoRarity;
+
+        /// <summary>
+        /// The shrine counter doesn't know rarity, so look at the Shady Guys, microwaves and Charge Shrines themselves. Once per map, because
+        /// searching is slow. Optional: if it fails, only the Legendary alerts are lost.
+        /// </summary>
+        public static void CountLegendary(ref MapCounts c)
+        {
+            if (NoRarity != null) return;
+            try
+            {
+                c.LegendaryShady = Special("InteractableShadyGuy", "rarity", "Legendary");
+                c.LegendaryMicrowaves = Special("InteractableMicrowave", "rarity", "Legendary");
+                c.GoldenShrines = Special("ChargeShrine", "isGolden", "True");
+            }
+            catch (Exception e)
+            {
+                NoRarity = (e.InnerException ?? e).Message;
+                Plugin.Warn("no Legendary alerts: " + e);
+            }
+        }
+
+        static int Special(string kind, string member, string wanted)
+        {
+            Type type = Find(kind);
+            MemberInfo mark = Unity.Member(type, member);
+            MethodInfo search = null;
+            foreach (MethodInfo m in Type.GetType("UnityEngine.Object, UnityEngine.CoreModule", true).GetMethods(BindingFlags.Static | BindingFlags.Public))
+                if (m.Name == "FindObjectsOfType" && m.IsGenericMethodDefinition && m.GetParameters().Length == 0) search = m;
+            if (search == null) throw new MissingMemberException("FindObjectsOfType");
+            int count = 0;
+            if (search.MakeGenericMethod(type).Invoke(null, null) is IEnumerable found)
+                foreach (object x in found)
+                    if (x != null && Unity.Get(mark, x).ToString() == wanted) count++;
+            return count;
         }
 
         static Type Find(string name)

@@ -48,6 +48,11 @@ public class MapTab : DispatchProxy
         Toggle(MapAlert.On.Value, "Tell me about each new map", () => MapAlert.On.Value = !MapAlert.On.Value);
         Toggle(MapAlert.ShowMisses.Value, "Also say what's missing when it isn't a good map", () => MapAlert.ShowMisses.Value = !MapAlert.ShowMisses.Value);
 
+        string unread = MapAlert.LegendaryProblem == null ? "" : " (can't be read in this game version)";
+        Toggle(MapAlert.LegendaryShady.Value, "Always tell me about a Legendary Shady Guy" + unread, () => MapAlert.LegendaryShady.Value = !MapAlert.LegendaryShady.Value);
+        Toggle(MapAlert.LegendaryMicrowaves.Value, "Always tell me about a Legendary microwave" + unread, () => MapAlert.LegendaryMicrowaves.Value = !MapAlert.LegendaryMicrowaves.Value);
+        Toggle(MapAlert.GoldenShrines.Value, "Always tell me about a golden Charge Shrine" + unread, () => MapAlert.GoldenShrines.Value = !MapAlert.GoldenShrines.Value);
+
         Gui.BeginRow();
         Pick("Forest and Desert", !_graveyard, () => _graveyard = false);
         Pick("Graveyard", _graveyard, () => _graveyard = true);
@@ -98,7 +103,8 @@ public class MapTab : DispatchProxy
         if (MapAlert.HasLast)
         {
             var missing = MapAlert.RuleOf(MapAlert.LastGraveyard).Missing(MapAlert.Last);
-            last = $"Last map: {MapAlert.Last.Text(MapAlert.LastGraveyard)}. " + (missing.Count == 0 ? "Good map." : "Needs " + string.Join(", ", missing) + ".");
+            string bonus = MapAlert.Bonus(MapAlert.Last);
+            last = $"Last map: {MapAlert.Last.Text(MapAlert.LastGraveyard)}. " + (bonus == null ? "" : bonus + ". ") + (missing.Count == 0 ? "Good map." : "Needs " + string.Join(", ", missing) + ".");
         }
         Gui.Label(last);
         Gui.Label($"Maps since the game started: {MapAlert.Seen}, good ones: {MapAlert.Good}.");
@@ -241,7 +247,7 @@ static class Gui
     static float _madeFor;
 
     /// <summary>A box near the top of the screen.</summary>
-    public static void Message(string title, string line1, string line2, bool good)
+    public static void Message(string title, string line1, string line2, string bonus, bool good)
     {
         float sw = (int)_screenW.GetValue(null), sh = (int)_screenH.GetValue(null), unit = sh / 800f;
         object skin = _skin.GetValue(null), color = _color.GetValue(null);
@@ -254,7 +260,7 @@ static class Gui
                 (_title, _text) = (Style((int)(32 * unit)), Style((int)(20 * unit)));
                 _madeFor = sh;
             }
-            float w = Math.Min(760 * unit, sw - 20), h = 150 * unit, x = (sw - w) / 2, y = sh * 0.15f, edge = 3 * unit;
+            float w = Math.Min(760 * unit, sw - 20), h = (bonus == null ? 150 : 186) * unit, x = (sw - w) / 2, y = sh * 0.15f, edge = 3 * unit;
             object R(float rx, float ry, float rw, float rh) => _rect.Invoke(new object[] { rx, ry, rw, rh });
             void Fill(object c, float rx, float ry, float rw, float rh)
             {
@@ -266,7 +272,7 @@ static class Gui
                 _color.SetValue(null, c);
                 _labelAt.Invoke(null, new[] { R(x + 12, ry, w - 24, rh), text, style });
             }
-            object accent = good ? _gold : _dim;
+            object accent = good || bonus != null ? _gold : _dim;
             Fill(_shade, x, y, w, h);
             Fill(accent, x, y, w, edge);
             Fill(accent, x, y + h - edge, w, edge);
@@ -274,7 +280,8 @@ static class Gui
             Fill(accent, x + w - edge, y, edge, h);
             Write(accent, title, _title, y + 8 * unit, 42 * unit);
             Write(_plain, line1, _text, y + 52 * unit, 36 * unit);
-            Write(_plain, line2, _text, y + 90 * unit, 52 * unit);
+            if (bonus != null) Write(_gold, bonus, _text, y + 88 * unit, 36 * unit);
+            Write(_plain, line2, _text, y + (bonus == null ? 90 : 126) * unit, 52 * unit);
         }
         finally { _skin.SetValue(null, skin); _color.SetValue(null, color); }
     }

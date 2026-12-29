@@ -6,8 +6,21 @@ namespace BonkQoLController;
 public struct MapCounts
 {
     public int Moai, Shady, Microwaves, Curses, Bald;
+    /// <summary>How many of the Shady Guys and microwaves are Legendary, and how many Charge Shrines are golden (Legendary upgrades only).</summary>
+    public int LegendaryShady, LegendaryMicrowaves, GoldenShrines;
 
     public bool Any => Moai + Shady + Microwaves + Curses + Bald > 0;
+
+    /// <summary>The Legendary finds the player wants to hear about, or null.</summary>
+    public string Legendary(bool shady, bool microwaves, bool shrines)
+    {
+        var found = new List<string>();
+        void Add(bool wanted, int n, string one) { if (wanted && n > 0) found.Add(n == 1 ? one : $"{n} {one}s"); }
+        Add(shady, LegendaryShady, "Legendary Shady Guy");
+        Add(microwaves, LegendaryMicrowaves, "Legendary microwave");
+        Add(shrines, GoldenShrines, "golden Charge Shrine");
+        return found.Count == 0 ? null : string.Join(", ", found);
+    }
 
     public string Text(bool graveyard) =>
         (graveyard ? $"{Bald} Bald Heads, " : "") + $"{Moai} Moai, {Shady} Shady, {Microwaves} {(Microwaves == 1 ? "microwave" : "microwaves")}, {Curses} {(Curses == 1 ? "Boss Curse" : "Boss Curses")}";
