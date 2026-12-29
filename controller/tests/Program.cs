@@ -161,6 +161,35 @@ Same("counts still changing are waited for", Watch((2, true, 5, true, none), (.5
 Same("restarting the same map reports it again", Watch((2, true, 5, true, none), (9, false, 5, true, Map(1, 1, 1)), (1, true, 5, true, none), (9, false, 5, true, Map(1, 1, 1))), "1 1");
 Same("later stages and the main menu are ignored", Watch((2, true, 5, false, none), (90, false, 5, false, Map(1, 1, 1)), (5, false, 5, true, Map(1, 1, 1))), "");
 Same("a build too quick to see still counts", Watch((9, false, 0, false, none), (30, false, 5, true, Map(3, 1, 1))), "3");
+
+{ bool all = true; foreach (IconKind k in Enum.GetValues(typeof(IconKind))) { var p = IconArt.Pixels(k, 3); all &= p.Length == 256 && Array.Exists(p, c => c == 0) && Array.Exists(p, c => c == (0xFF000000 | IconArt.ColorOf(k, 3))); }
+  Check("every icon has a shape, a color and a name", all && IconArt.Names.Length == Enum.GetValues(typeof(IconKind)).Length);
+  Check("the flag's pole is on the left and it flies at the top", IconArt.Pixels(IconKind.Pin, 0)[15 * 16 + 1] != 0 && IconArt.Pixels(IconKind.Pin, 0)[12 * 16 + 10] != 0 && IconArt.Pixels(IconKind.Pin, 0)[2 * 16 + 10] == 0); }
+{ string Taps(int choice, params (double For, Btn B, bool Blocked)[] steps) { var w = new TapWatch(); double t = 0; int n = 0; foreach (var s in steps) for (double end = t + s.For; t < end; t += Dt) if (w.Tapped(t, s.B, choice, s.Blocked)) n++; return n.ToString(); }
+  Same("a short press drops one pin", Taps(1, (.1, 0, false), (.2, Btn.R3, false), (.5, 0, false)), "1");
+  Same("a long press doesn't", Taps(1, (.1, 0, false), (1, Btn.R3, false), (.5, 0, false)), "0");
+  Same("opening the menu with both sticks doesn't", Taps(1, (.1, Btn.R3, false), (.1, Btn.R3 | Btn.L3, false), (.1, Btn.R3, false), (.5, 0, false)), "0");
+  Same("a press while the menu is open doesn't", Taps(1, (.2, Btn.R3, true), (.1, Btn.R3, false), (.5, 0, false)), "0");
+  Same("another button, or off, doesn't", Taps(3, (.2, Btn.R3, false), (.5, 0, false)) + Taps(0, (.2, Btn.R3, false), (.5, 0, false)) + Taps(3, (.2, Btn.Up, false), (.5, 0, false)), "001"); }
+{ // Plays (seconds, in a run, clock start, over) and lists the runs saved
+  string Play(params (double For, bool In, float From, bool Over)[] steps) { var w = new RunWatch(); double t = 0; string s = "";
+    foreach (var st in steps) { double start = t; for (double end = t + st.For; t < end; t += .1) { float c = st.From + (float)(t - start);
+      var r = w.Tick(t, st.In, st.In ? c : 0, st.Over, () => new RunRecord { Seconds = (int)c, Result = "Died", Weapons = st.Over ? new() : new() { new Named { Name = "Bow", Amount = 3 } } });
+      if (r != null) s += $"{r.Result}{r.Seconds}w{r.Weapons.Count} "; } } return s.Trim(); }
+  Same("a death is saved once, with the build", Play((300, true, 0, false), (30, true, 300, true), (20, false, 0, false)), "Died300w1");
+  Same("restarting saves the run you left", Play((100, true, 0, false), (30, true, 0, false)), "Left96w1");
+  Same("so does quitting to the menu", Play((100, true, 0, false), (20, false, 0, false)), "Left96w1");
+  Same("quick restarts aren't kept", Play((30, true, 0, false), (30, true, 0, false), (20, false, 0, false)), "");
+  Same("loading the next stage isn't the end", Play((100, true, 0, false), (5, false, 0, false), (100, true, 100, false), (5, true, 200, true)), "Died200w1");
+  Same("the run after a death is saved too", Play((100, true, 0, false), (5, true, 100, true), (90, true, 0, false), (5, true, 90, true)), "Died100w1 Died90w1"); }
+{ string file = System.IO.Path.GetTempFileName(); System.IO.File.WriteAllText(file, "not a run\n");
+  var store = new RunStore(file); var star = new RunRecord { When = new DateTime(2026, 1, 1), Starred = true, Map = "Forest", Items = { new Named { Name = "Key", Amount = 2 } } }; store.Add(star);
+  for (int i = 0; i < 205; i++) store.Add(new RunRecord { When = new DateTime(2026, 2, 1).AddHours(i) });
+  var again = new RunStore(file); string text = System.IO.File.ReadAllText(file);
+  Check("keeps the newest 200 runs and every starred one", again.Runs.Count == 201 && again.Runs[0].When == new DateTime(2026, 2, 1).AddHours(204) && again.Runs[200].Starred && again.Runs[200].Items[0].Amount == 2);
+  Check("a line it can't read is left in the file", text.Contains("not a run"));
+  again.Remove(again.Runs[0]); Check("deleting is remembered", new RunStore(file).Runs.Count == 200); System.IO.File.Delete(file); }
+Same("names and numbers read well", $"{RunRecord.Words("GoldenShield")} {RunRecord.Short(950)} {RunRecord.Short(12345)} {RunRecord.Short(2.5e6)} {new RunRecord { Seconds = 754 }.Clock} {new RunRecord { Seconds = 3661 }.Clock}", "Golden Shield 950 12.3K 2.5M 12:34 1:01:01");
 return failed == 0 ? 0 : 1;
 
 class Fake : IMenuOutput

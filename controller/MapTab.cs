@@ -1,67 +1,56 @@
 using System;
-using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 
 namespace BonkQoLController;
 
-/// <summary>The Map tab in BonkQoL's menu. It stands in for BonkQoL's own tab type, which isn't available when this is built.</summary>
-public class MapTab : DispatchProxy
+/// <summary>The Map tab: new-map messages, and icons and pins.</summary>
+public class MapTab : ModTab
 {
-    static object _scroll;
-    static bool _graveyard;
-    static Action _change;
+    static object _scroll, _pinScroll;
+    static bool _graveyard, _pins;
 
-    internal static void Install()
+    protected override string Id => "mapalert";
+    protected override string Caption => "Map";
+    protected override int Place => 70;
+    protected override void Opened() { if (MapAlert.HasLast) _graveyard = MapAlert.LastGraveyard; }
+
+    protected override void Draw()
     {
-        Assembly core = Assembly.Load("BonkQoL.Core");
-        Type tab = core.GetType("BonkQoL.Core.Api.IModMenuTab", true);
-        object made = typeof(DispatchProxy).GetMethod("Create", 2, Type.EmptyTypes).MakeGenericMethod(tab, typeof(MapTab)).Invoke(null, null);
-        core.GetType("BonkQoL.Core.UI.ModMenuRegistry", true).GetMethod("RegisterTab").Invoke(null, new[] { made });
+        Gui.BeginRow();
+        Pick("New map messages", !_pins, () => _pins = false);
+        Pick("Icons and pins", _pins, () => _pins = true);
+        Gui.EndRow();
+        if (_pins) DrawPins(); else DrawAlerts();
     }
 
-    protected override object Invoke(MethodInfo method, object[] args)
+    static void DrawPins()
     {
-        switch (method.Name)
+        Gui.Label(Pins.Problem == null ? "Clearer map icons, and arrows to things you want to come back to." : "Map pins stopped working: " + Pins.Problem);
+        _pinScroll = Gui.BeginScroll(_pinScroll);
+        Toggle(Pins.Icons.Value, "A different icon for each kind of thing", () => Pins.Icons.Value = !Pins.Icons.Value);
+        Toggle(Pins.Legend.Value, "List what the icons mean beside the full map", () => Pins.Legend.Value = !Pins.Legend.Value);
+        Toggle(Pins.KeepSpecial.Value, "Keep an arrow to Legendary and golden finds you've been near", () => Pins.KeepSpecial.Value = !Pins.KeepSpecial.Value);
+        Toggle(Pins.KeepPortals.Value, "Keep an arrow to portals you've been near, on every tier", () => Pins.KeepPortals.Value = !Pins.KeepPortals.Value);
+        Toggle(Pins.RevealPortals.Value, "Show the boss portal before you find it (blocks scores)", () => Pins.RevealPortals.Value = !Pins.RevealPortals.Value);
+
+        Gui.Label("Button for your own pins. Press it to drop a pin where you stand, and again on the pin to pick it up:");
+        int button = Math.Clamp(Pins.Button.Value, 0, TapWatch.Names.Length - 1);
+        for (int i = 0; i < TapWatch.Names.Length; i += 4)
         {
-            case "get_TabId": return "mapalert";
-            case "get_Title": return "Map";
-            case "get_Order": return 70;
-            case "OnMenuOpened": if (MapAlert.HasLast) _graveyard = MapAlert.LastGraveyard; return null;
-            case "DrawTab": DrawSafely(); return null;
-            default: return null;
+            Gui.BeginRow();
+            for (int n = i; n < Math.Min(i + 4, TapWatch.Names.Length); n++)
+            {
+                int choice = n;
+                Pick(TapWatch.Names[n], button == n, () => Pins.Button.Value = choice);
+            }
+            Gui.EndRow();
         }
+        Pick($"Remove all my pins ({Pins.OwnCount})", false, Pins.ClearOwn);
+        Gui.EndScroll();
     }
 
-    // Unity draws in two passes that must match, so changes wait until the end of a pass.
-    static void Later(bool pressed, Action change) { if (pressed) _change = change; }
-
-    static string _broken;
-
-    /// <summary>Keeps a problem in this tab from breaking the rest of the menu.</summary>
-    static void DrawSafely()
-    {
-        if (_broken != null)
-        {
-            try { Gui.Label("This tab stopped working: " + _broken); } catch { } // already logged
-            return;
-        }
-        object back = null;
-        _change = null;
-        try { back = Gui.Background; Draw(); }
-        catch (Exception e)
-        {
-            _broken = (e.InnerException ?? e).Message;
-            _change = null;
-            Plugin.Warn("the Map tab stopped: " + e);
-            Gui.CloseOpen();
-        }
-        finally { if (back != null) Gui.Background = back; }
-
-        try { _change?.Invoke(); }
-        catch (Exception e) { Plugin.Warn("a Map tab change didn't work: " + e); }
-    }
-
-    static void Draw()
+    static void DrawAlerts()
     {
         MapRule rule = MapAlert.RuleOf(_graveyard);
         int preset = MapAlert.PresetOf(_graveyard);
@@ -134,21 +123,6 @@ public class MapTab : DispatchProxy
         Gui.Label($"Maps since the game started: {MapAlert.Seen}, good ones: {MapAlert.Good}.");
 
         Gui.EndScroll();
-    }
-
-    static void Toggle(bool on, string text, Action change)
-    {
-        Gui.BeginRow();
-        Gui.Background = on ? Gui.Green : Gui.Grey;
-        Later(Gui.Button(on ? "ON" : "OFF", 64), change);
-        Gui.Label(text);
-        Gui.EndRow();
-    }
-
-    static void Pick(string text, bool chosen, Action change)
-    {
-        Gui.Background = chosen ? Gui.Blue : Gui.Grey;
-        Later(Gui.Button(text), change);
     }
 }
 
@@ -282,6 +256,39 @@ static class Gui
         if (_font?.GetValue(null) is object font) Set("font", font);
         Set("fontSize", size);
         return style;
+    }
+
+    static object _legendText;
+    static float _legendFor;
+
+    /// <summary>Icons and their names, down the left side of the screen.</summary>
+    public static void Legend(List<(object Icon, string Name)> rows)
+    {
+        float sh = (int)_screenH.GetValue(null), unit = sh / 800f, row = 30 * unit, x = 12 * unit;
+        object skin = _skin.GetValue(null), color = _color.GetValue(null);
+        try
+        {
+            _build?.Invoke(null, null);
+            if (_themeSkin?.GetValue(null) is object themed) _skin.SetValue(null, themed);
+            if (_legendText == null || _legendFor != sh)
+            {
+                _legendText = Style((int)(17 * unit));
+                _style.GetProperty("alignment").SetValue(_legendText, Enum.ToObject(_style.GetProperty("alignment").PropertyType, 3)); // left
+                _legendFor = sh;
+            }
+            float h = rows.Count * row + 16 * unit, y = (sh - h) / 2;
+            object R(float rx, float ry, float rw, float rh) => _rect.Invoke(new object[] { rx, ry, rw, rh });
+            _color.SetValue(null, _shade);
+            _texture.Invoke(null, new[] { R(x, y, 210 * unit, h), _white.GetValue(null) });
+            _color.SetValue(null, _plain);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                float top = y + 8 * unit + i * row;
+                _texture.Invoke(null, new[] { R(x + 8 * unit, top + 3 * unit, 24 * unit, 24 * unit), rows[i].Icon });
+                _labelAt.Invoke(null, new[] { R(x + 42 * unit, top, 164 * unit, row), rows[i].Name, _legendText });
+            }
+        }
+        finally { _skin.SetValue(null, skin); _color.SetValue(null, color); }
     }
 
     static float _madeFor;

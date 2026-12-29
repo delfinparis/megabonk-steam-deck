@@ -6,10 +6,11 @@ You get:
 
 - The [BonkQoL](https://thunderstore.io/c/megabonk/p/NoHurry/BonkQoL/) mod by NoHurry (1.0.0), with its loader, BepInEx (6.0.794).
 - **Controller support** for BonkQoL's menu, which otherwise needs a mouse.
-- A **Map tab** that tells you when a new map is worth keeping.
+- A **Map tab** that tells you when a new map is worth keeping, gives each thing on the map its own icon, and lets you drop pins.
+- A **Runs tab** that saves the build and results of your runs.
 - A picture-shape fix, automatic save backups, and a desktop icon for updates.
 
-Status: the mod, controller support and picture fix work on a real Steam Deck (December 2026). The Map tab is new and hasn't been tried on one yet.
+Status: the mod, controller support and picture fix work on a real Steam Deck (December 2026). The Map and Runs tabs are new and haven't been tried on one yet.
 
 ## What's in the menu
 
@@ -23,7 +24,8 @@ Open the menu by clicking both sticks (L3 + R3), then switch tabs with L1 and R1
 | Banish | Keep items, weapons and tomes out of your runs (*blocks scores*) |
 | Sell | Sell weapons and tomes during a run (*blocks scores*) |
 | Inspect | More detail when you point at things in the pause menu |
-| Map | Get told when a new map is a good one |
+| Map | Get told when a new map is a good one, and see clearer icons and pins on the map |
+| Runs | Look back at your past runs |
 
 ### HUD
 
@@ -71,7 +73,7 @@ Point at a weapon, tome or item in the pause menu to see more. Each of these can
 - Item rarity, count and description
 - Tooltips that appear faster
 
-### Map
+### Map: new map messages
 
 When stage 1 loads, a message shows what's on the map, whether it's a good one, and what's missing if it isn't. You decide whether to restart; the game itself isn't changed. Later stages aren't checked, because you can't reroll them.
 
@@ -91,6 +93,25 @@ When stage 1 loads, a message shows what's on the map, whether it's a good one, 
 - **Reset to Suggested** goes back to the default. **Close and show an example** lets you see the message.
 
 The odds are worked out from published spawn rules, not measured in the game. The research is in [docs/map-alert.md](docs/map-alert.md).
+
+### Map: icons and pins
+
+Each of these has its own switch.
+
+- **Icons:** a hat for Shady Guys, a microwave, a skull for Boss Curses and so on, instead of similar dots. Shady Guys and microwaves are colored by rarity: white, blue, pink, then gold for Legendary. A golden Charge Shrine has a gold bolt.
+- **Icon list:** shows what the icons mean while the full map is open.
+- **Your own pins:** click the right stick to drop a pin where you stand, with an arrow to it on the minimap. Click again on the same spot to pick it up. You can choose another button. If the game already uses that button for something, both will happen.
+- **Arrows to good finds:** once you've been near a Legendary Shady Guy, Legendary microwave or golden Charge Shrine, an arrow points back to it until it's used.
+- **Arrows to portals:** once you've been near a boss or stage portal, an arrow points back to it on every tier.
+- **Show the boss portal before you find it:** off by default. It's an advantage, so it blocks score uploads for any run where it's used.
+
+Pins last until you leave the stage.
+
+### Runs
+
+Each run is saved when you die, win, restart or quit to the menu, with its weapons, tomes, items, kills, time and most damaging sources. Runs you leave in the first minute aren't kept, and closing the game mid-run loses that run.
+
+It keeps the newest 200 runs, plus any you star. They're in `BepInEx/config/bonkqol-run-history.txt`, which updates don't touch.
 
 ### The menu window
 
@@ -149,7 +170,7 @@ This needs a **Gamepad** controller layout in Steam, which is the default. If th
 
 ## Leaderboards
 
-According to the mod's docs, custom starting loadouts, expanded banish and selling items block Steam score uploads for that run. The HUD options and pause tooltips don't. The Map tab only reads the game, so it doesn't either. Some leaderboard sites that aren't Steam's, such as [Leaderboard.gg](https://megabonk.leaderboard.gg/), don't allow mods at all.
+According to the mod's docs, custom starting loadouts, expanded banish and selling items block Steam score uploads for that run. The HUD options and pause tooltips don't. The Map and Runs tabs don't either, except for showing a boss portal you haven't found. Some leaderboard sites that aren't Steam's, such as [Leaderboard.gg](https://megabonk.leaderboard.gg/), don't allow mods at all.
 
 ## Turning mods off and on
 
@@ -204,6 +225,10 @@ You'll also see this message if you pass the script a wrong folder.
 
 Open the **Map** tab. The first line says if the map can't be read, and **Close and show an example** tests the message. The log has a line for each map: run `grep "new map" ~/.local/share/Steam/steamapps/common/Megabonk/BepInEx/LogOutput.log`.
 
+### Map icons look wrong, or there are none
+
+Turn off **A different icon for each kind of thing** in Map > Icons and pins to get the game's own icons back. To see what went wrong, run `grep -iE "icon|pins" ~/.local/share/Steam/steamapps/common/Megabonk/BepInEx/LogOutput.log`.
+
 ### The mod doesn't show up
 
 Check the log:
@@ -213,7 +238,7 @@ tail -n 30 ~/.local/share/Steam/steamapps/common/Megabonk/BepInEx/LogOutput.log
 ```
 
 - **No `BepInEx` folder:** the installer didn't finish. Redo step 4.
-- **Mod works but the controller doesn't:** run `grep -i controller` on that log. It should say `Controller ready` and `Controller: running`. If there's nothing, run the installer again and check it prints `Added controller support and map alert`.
+- **Mod works but the controller doesn't:** run `grep -i controller` on that log. It should say `Controller ready` and `Controller: running`. If there's nothing, run the installer again and check it prints `Added controller support, map pins and run history`.
 - **No log file:** the loader never started. Recheck steps 2 and 5.
 
 To open the game folder: Steam > right-click Megabonk > Manage > Browse local files.
@@ -224,4 +249,4 @@ To update the mod on your Deck, close the game and double-click **Install or upd
 
 The script only accepts the exact mod and loader files it was tested with. To update, change the download URLs and the two SHA-256 values in the script.
 
-The source for the controller support and Map tab is in `controller/`. After changing it, run `controller/build.sh <path to BepInEx/core>` to test it, build it, embed it in the installer and pack `dist/install-bonkqol.tar.gz`. Attach that file to a new GitHub release. It depends on BonkQoL 1.0.0's internals, so check it again when updating the mod.
+The source for the controller support, Map tab and Runs tab is in `controller/`. After changing it, run `controller/build.sh <path to BepInEx/core> <path to BepInEx/interop>` to test it, build it, embed it in the installer and pack `dist/install-bonkqol.tar.gz`. Attach that file to a new GitHub release. BepInEx creates the `interop` folder the first time the game starts. It's made from the game's code, so don't share or commit it. The plugin depends on the internals of BonkQoL 1.0.0 and the game, so check it again when either is updated.

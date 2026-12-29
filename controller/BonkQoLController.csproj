@@ -11,11 +11,13 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Plugin.cs;Nav.cs;NavMap.cs;PadLogic.cs;ScreenShape.cs;ShapeWatch.cs;MapRules.cs;MapAlert.cs;MapTab.cs" />
+    <Compile Include="Plugin.cs;Nav.cs;NavMap.cs;PadLogic.cs;ScreenShape.cs;ShapeWatch.cs;MapRules.cs;MapAlert.cs;MapTab.cs;ModTab.cs;IconArt.cs;PinLogic.cs;Pins.cs;Runs.cs;RunsTab.cs" />
     <!-- BepInExCore: the BepInEx/core folder of an installed game or an unpacked BepInEx pack -->
+    <!-- GameInterop: the BepInEx/interop folder from an installed game. BepInEx makes it at first start. Never share or commit it. -->
+    <Reference Include="Assembly-CSharp;UnityEngine.CoreModule;Il2Cppmscorlib;Il2CppSystem.Core" Private="false" />
     <Reference Include="BepInEx.Core;BepInEx.Unity.IL2CPP;0Harmony;Il2CppInterop.Runtime" Private="false" />
   </ItemGroup>
   <PropertyGroup>
-    <AssemblySearchPaths>$(BepInExCore);$(AssemblySearchPaths)</AssemblySearchPaths>
+    <AssemblySearchPaths>$(BepInExCore);$(GameInterop);$(AssemblySearchPaths)</AssemblySearchPaths>
   </PropertyGroup>
 </Project>

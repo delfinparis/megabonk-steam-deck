@@ -54,7 +54,8 @@ static class MapAlert
             Gui.Init();
             if (menu.DrawAll == null) throw new MissingMemberException("BonkQoL's drawing method not found");
             harmony.Patch(menu.DrawAll, postfix: Plugin.Hook(typeof(MapAlert), nameof(DrawMessage)));
-            MapTab.Install();
+            ModTab.Register<MapTab>();
+            ModTab.Register<RunsTab>();
             _ready = true;
         }
         catch (Exception e) { Plugin.Warn("no map alert: " + e); }
@@ -106,7 +107,7 @@ static class MapAlert
             }
 
         // BonkQoL's drawing is switched off while its menu is closed, so switch it on for as long as a message shows.
-        bool showing = now < _until;
+        bool showing = now < _until || Plugin.LegendWanted;
         if (menu.MenuOpen) _hostOn = false;
         else if (showing) { menu.SetDrawing(true); _hostOn = true; }
         else if (_hostOn) { menu.SetDrawing(false); _hostOn = false; }
@@ -150,6 +151,7 @@ static class MapAlert
 
     static void DrawMessage()
     {
+        if (!Plugin.BlockGame && Plugin.LegendWanted && Unity.IsRepaint) Plugin.DrawLegend();
         if (_drawFailed || _now >= _until || Plugin.BlockGame) return;
         try { if (Unity.IsRepaint) Gui.Message(_title, _line1, _line2, _bonus, _good); }
         catch (Exception e) { _drawFailed = true; Plugin.Warn("map messages can't be drawn: " + e); }

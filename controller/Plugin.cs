@@ -10,8 +10,8 @@ using HarmonyLib;
 
 namespace BonkQoLController;
 
-/// <summary>Adds gamepad control and a Map tab to the BonkQoL menu. BonkQoL itself is not modified.</summary>
-[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.8.1")]
+/// <summary>Adds gamepad control, map pins, run history and two tabs to the BonkQoL menu. BonkQoL itself is not modified.</summary>
+[BepInPlugin("com.delfinparis.bonkqol.controller", "BonkQoL Controller", "1.9.0")]
 [BepInDependency("com.nohurry.bonkqol.core")]
 public class Plugin : BasePlugin
 {
@@ -43,6 +43,8 @@ public class Plugin : BasePlugin
             int blocked = GameInput.Install(harmony);
             GamePad.Install();
             PointerDrawing.Install(harmony, menu.DrawWindow, menu.DrawAll);
+            Apart("map pins", () => Pins.Install(Config, harmony));
+            Apart("run history", () => RunHistory.Install(Config, harmony));
             MapAlert.Install(Config, harmony, menu);
             Log.LogInfo($"Controller ready ({blocked} game input methods covered). Open the BonkQoL menu with F1 or both sticks (L3 + R3).");
         }
@@ -58,6 +60,24 @@ public class Plugin : BasePlugin
     internal static void CloseMenu() { if (_menu.MenuOpen) _menu.ToggleMenu(); }
     internal static void Info(string message) => _log.LogInfo("Controller: " + message);
     internal static void Warn(string message) => _log.LogWarning("Controller: " + message);
+
+    // Pins and run history use the game's own types directly. If an update changes one, .NET can fail as soon as the code
+    // is reached, so each is kept apart: only that part stops, and the controller keeps working.
+    static readonly System.Collections.Generic.HashSet<string> Stopped = new();
+    static double _now;
+    static Btn _buttons;
+    internal static bool LegendWanted;
+    static readonly Action PinsFrame = () => { Pins.Frame(_now, _buttons); LegendWanted = Pins.WantsDrawing; };
+    static readonly Action RunsFrame = () => RunHistory.Frame(_now);
+    static readonly Action Legend = () => Pins.DrawLegend();
+    internal static void DrawLegend() => Apart("map pins", Legend);
+
+    static void Apart(string part, Action run)
+    {
+        if (Stopped.Contains(part)) return;
+        try { run(); }
+        catch (Exception e) { Stopped.Add(part); LegendWanted &= part != "map pins"; Warn($"{part} can't run in this game version: {e}"); }
+    }
 
     static void AfterFrame()
     {
@@ -75,6 +95,10 @@ public class Plugin : BasePlugin
             PadState windows = Native.ReadPad(now), game = GamePad.Read();
             PadState pad = PadLogic.Merge(windows, game);
             Status.Update(windows, game);
+            _now = now;
+            _buttons = pad.Buttons;
+            Apart("map pins", PinsFrame);
+            Apart("run history", RunsFrame);
             _logic.Tick(pad, dt);
             Nav.Frame(_menu.MenuOpen, _menu.HoldingA);
             if (_logic.BlockGame && !was) _log.LogInfo("Controller: menu opened. " + Native.Describe() + GamePad.Describe());
@@ -516,7 +540,7 @@ static class Status
     static string Show(PadState s) => $"{s.LX:0.0},{s.LY:0.0} {(s.Buttons == 0 ? "-" : s.Buttons.ToString())}";
 
     public static string Line(float x, float y) =>
-        $"v1.8.1 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
+        $"v1.9.0 win{Native.Pads}: {Show(_windows)} | game: {Show(_game)} | ptr {Native.Pointer} sees {x:0},{y:0} clicks {Clicks}/{Seen}";
 }
 
 /// <summary>Draws a pointer inside the menu, because SteamOS can hide the real one.</summary>
