@@ -112,6 +112,8 @@ To open the game folder: Steam > right-click Megabonk > Manage > Browse local fi
 
 ## Updating versions
 
+To update the mod on your Deck, download the latest `install-bonkqol.sh`, replacing the old file, and run it. It backs up your save, removes the previous version and installs the new one. Your mod settings and any other mods are kept.
+
 The script only accepts the exact mod and loader files it was tested with. To update, change the download URLs and the two SHA-256 values in the script.
 
 The gamepad plugin's source is in `controller/`. After changing it, run `controller/build.sh <path to BepInEx/core>` to test it, build it and embed it in the installer. It depends on BonkQoL 1.0.0's internals, so check it again when updating the mod.

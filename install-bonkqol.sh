@@ -450,7 +450,10 @@ def back_up_saves(game):
 
 def fetch(url, sha):
     print("Downloading", url)
-    data = subprocess.run(["curl", "-fsSL", "--retry", "3", url], check=True, stdout=subprocess.PIPE).stdout
+    got = subprocess.run(["curl", "-fsSL", "--retry", "3", url], stdout=subprocess.PIPE)
+    if got.returncode:
+        sys.exit("Download failed. Check your internet connection and try again. Nothing was changed.")
+    data = got.stdout
     if hashlib.sha256(data).hexdigest() != sha:
         sys.exit("Download doesn't match the file this script was tested with. Nothing was changed.")
     return zipfile.ZipFile(io.BytesIO(data))
@@ -468,6 +471,19 @@ def extract(z, prefix, dest):
             continue                            # keep existing settings
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(z.read(i))
+
+def remove_old_version(game):
+    """Only folders this installer fills. Settings (BepInEx/config) and other mods are left alone."""
+    removed = False
+    for rel in ("dotnet", "BepInEx/core", "BepInEx/plugins/BonkQoL", "BepInEx/plugins/BonkQoLController"):
+        old = game/rel
+        if old.is_symlink():
+            sys.exit(f"{old} is a link to another folder, so it was left alone. Remove it yourself, then run this again.")
+        if old.is_dir():
+            shutil.rmtree(old)
+            removed = True
+    if removed:
+        print("Removed the previous version (your settings and other mods were kept)")
 
 args = sys.argv[1:]
 flag = args.pop(0) if args and args[0] in ("--on", "--off", "--backup") else None
@@ -500,6 +516,7 @@ Let Steam finish the download, then run this script again.""")
 
 bep, mod = fetch(*BEP), fetch(*MOD)
 
+remove_old_version(game)            # after the downloads, so a failed download changes nothing
 extract(bep, "BepInExPack/", game)
 extract(mod, "plugins/", game/"BepInEx/plugins")
 pad = game/"BepInEx/plugins/BonkQoLController/BonkQoLController.dll"
